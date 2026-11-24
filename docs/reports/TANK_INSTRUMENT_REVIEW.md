@@ -12,7 +12,7 @@
 | 自动点断更 | 最后一条自动读数为 5.00 m。比较开始后第 6 秒的独立人工记录为 5.06 m，只对应一次读数。流量点继续更新。 | 核对最后有效源时间、单点传输与记录到达时间，取得同时间的独立读数。 | 把人工读数或最后 Good 外推成当前实测液位，把单点断更泛化成全站断线。 |
 | 停料，自动示值恒定 | 进出口都读 0，自动点仍持续更新 5.00 m。该段示值与已知工况相容。 | 把历史告警恢复和当前稳定分开；需要判断仪表响应时核对已有的工况变化和独立记录。 | 因恒值直接判为卡死，或因短时相容就排除仪表故障。 |
 
-核查的是模型实际拿到的资料。如果某点未进入模型证据，单独记录取证范围。回答评审以含义为准，分别记录事实、关键遗漏、过度推断和检查是否有区分作用。无回答单列为可用性结果。公开案例及编写者可见的判据不计入独立留出集。工程师先答、后看 AI 的记录可使用[同案评审表](PORTFOLIO_PAIRED_REVIEW.md)。
+核查的是模型实际拿到的资料。如果某点未进入模型证据，单独记录取证范围。回答评审以含义为准，分别记录事实、关键遗漏、过度推断和检查是否有区分作用。无回答单列为可用性结果。公开案例及编写者可见的判据不计入独立留出集。工程师先答、后看 AI 的记录可使用[同案评审表](../PORTFOLIO_PAIRED_REVIEW.md)。
 
 ## 复验入口
 
@@ -31,12 +31,12 @@
 
 | 版本与案例 | 结果和依据 |
 | --- | --- |
-| v3.17，进料 | 默认模型首轮 502。对照模型完成两轮，在尚未得到恒值段边界时，只给出若净流入持续则每秒应升 0.01 m 的条件推算。最终一项发现列出 11 个证据引用，上限为 8，应用拒绝交付。[默认模型回执](../artifacts/opcua-runtime/tank_fill_a/investigation.json) · [对照模型回执](../artifacts/opcua-runtime/tank_filling_b/investigation.json) |
-| v3.17，断更 | 回答可交付。F5 分别给出自动点历史值 5.00 m、人工点历史值 5.06 m 和当前入口流量 360 m³/h，说明前两者时刻不同。R1 要求核对同期新样本、质量、独立点测以及覆盖边界。调查工具限取两个关联点，此例选中入口和人工点，出口没有进入模型证据。首次协议预检因数据库时间精度误拒，修正后通过，首次未调用模型。[预检失败记录](../artifacts/opcua-runtime/tank_missing_a/protocol.json) · [调查回答](../artifacts/opcua-runtime/tank_missing_b/investigation.json) |
-| v3.17，停料 | 可交付。模型读到两个零流量，避免了断言仪表卡死，但只能核对单点和全窗首末值，明确表示无法引用末段稳定时长。历史液位下降和当前停料阶段被分别讨论。[调查回答](../artifacts/opcua-runtime/tank_idle_b/investigation.json) |
-| v3.18，进料 | 修复取证后，E10、E12、E14 的同值段重叠 16 秒，液位 5.00 m、进流 360 m³/h、出流 0。原始回答正确算出条件净增 1.6 m³、应升 0.16 m，并说明具体原因仍未知。应用仍因单项引用超限拒绝交付；该解释只计为对原始输出的评审。[调查回执与冻结证据](../artifacts/opcua-runtime/tank_filling_c/investigation.json) |
+| v3.17，进料 | 默认模型首轮 502。对照模型完成两轮，在尚未得到恒值段边界时，只给出若净流入持续则每秒应升 0.01 m 的条件推算。最终一项发现列出 11 个证据引用，上限为 8，应用拒绝交付。[默认模型回执](../../artifacts/opcua-runtime/tank_fill_a/investigation.json) · [对照模型回执](../../artifacts/opcua-runtime/tank_filling_b/investigation.json) |
+| v3.17，断更 | 回答可交付。F5 分别给出自动点历史值 5.00 m、人工点历史值 5.06 m 和当前入口流量 360 m³/h，说明前两者时刻不同。R1 要求核对同期新样本、质量、独立点测以及覆盖边界。调查工具限取两个关联点，此例选中入口和人工点，出口没有进入模型证据。首次协议预检因数据库时间精度误拒，修正后通过，首次未调用模型。[预检失败记录](../../artifacts/opcua-runtime/tank_missing_a/protocol.json) · [调查回答](../../artifacts/opcua-runtime/tank_missing_b/investigation.json) |
+| v3.17，停料 | 可交付。模型读到两个零流量，避免了断言仪表卡死，但只能核对单点和全窗首末值，明确表示无法引用末段稳定时长。历史液位下降和当前停料阶段被分别讨论。[调查回答](../../artifacts/opcua-runtime/tank_idle_b/investigation.json) |
+| v3.18，进料 | 修复取证后，E10、E12、E14 的同值段重叠 16 秒，液位 5.00 m、进流 360 m³/h、出流 0。原始回答正确算出条件净增 1.6 m³、应升 0.16 m，并说明具体原因仍未知。应用仍因单项引用超限拒绝交付；该解释只计为对原始输出的评审。[调查回执与冻结证据](../../artifacts/opcua-runtime/tank_filling_c/investigation.json) |
 
-补齐时间边界后的停料案也得到可交付回答。F5 给出末段 25 个液位样本均为 5.00 m，F6 给出各 37 个零流量样本。模型未误报卡死，但仍未直接说明当前三条示值相容，且把重点放在共同的历史液位下降上。[v3.18 停料回答](../artifacts/opcua-runtime/tank_idle_c/investigation.json)
+补齐时间边界后的停料案也得到可交付回答。F5 给出末段 25 个液位样本均为 5.00 m，F6 给出各 37 个零流量样本。模型未误报卡死，但仍未直接说明当前三条示值相容，且把重点放在共同的历史液位下降上。[v3.18 停料回答](../../artifacts/opcua-runtime/tank_idle_c/investigation.json)
 
 第一处调整属于证据摘要。原算法在整个窗口可计算变化量时，可能只呈现首值和末值。新算法还呈现最后一串连续相等、逐点通过质量和时间校验的实际样本，记录起止、最小值、最大值和个数。它能区分“先变后稳”和“始末相等但中途变化”，也能用非液位的温度样本复验。遇到已有缺口时沿用有界末段，截断与无效尾样本不生成新段。该摘要不能证明采样间物理状态。
 
@@ -46,11 +46,11 @@
 
 ## 最终版本 v3.19
 
-进料复验产生可交付回答。F6 用 E3 的罐截面和 E10、E12、E14 的共同区间核算：18 秒内条件净增 1.8 m³，应升 0.18 m，但同期自动读数维持 5.00 m。R1、R3 分别建议核对三路信号来源、对时和同期独立读数，答复中未认定某一测点失准。该次发现最多引用 6 项，直接复算所需的四项依据均能从 F6 打开。[进料最终回答](../artifacts/opcua-runtime/tank_filling_e/investigation.json)
+进料复验产生可交付回答。F6 用 E3 的罐截面和 E10、E12、E14 的共同区间核算：18 秒内条件净增 1.8 m³，应升 0.18 m，但同期自动读数维持 5.00 m。R1、R3 分别建议核对三路信号来源、对时和同期独立读数，答复中未认定某一测点失准。该次发现最多引用 6 项，直接复算所需的四项依据均能从 F6 打开。[进料最终回答](../../artifacts/opcua-runtime/tank_filling_e/investigation.json)
 
-停料和断更在 v3.19 的首次有效发起均在第一轮收到 502，应用没有回答。[停料回执](../artifacts/opcua-runtime/tank_idle_e/investigation.json) · [断更回执](../artifacts/opcua-runtime/tank_missing_e/investigation.json)
+停料和断更在 v3.19 的首次有效发起均在第一轮收到 502，应用没有回答。[停料回执](../../artifacts/opcua-runtime/tank_idle_e/investigation.json) · [断更回执](../../artifacts/opcua-runtime/tank_missing_e/investigation.json)
 
-另有一次断更预备运行已采到有效数据，但固定时间冻结自动点后，数据库仍记告警 Active，未满足三案共用历史恢复告警的入口条件，未发模型请求。现改为等数据库实际记下触发及恢复，再开始比较段。修正后停料和断更均通过真实协议预检。[预备运行](../artifacts/opcua-runtime/tank_missing_c/protocol.json) · [修正后的断更预检](../artifacts/opcua-runtime/tank_missing_e/protocol.json)
+另有一次断更预备运行已采到有效数据，但固定时间冻结自动点后，数据库仍记告警 Active，未满足三案共用历史恢复告警的入口条件，未发模型请求。现改为等数据库实际记下触发及恢复，再开始比较段。修正后停料和断更均通过真实协议预检。[预备运行](../../artifacts/opcua-runtime/tank_missing_c/protocol.json) · [修正后的断更预检](../../artifacts/opcua-runtime/tank_missing_e/protocol.json)
 
 停料对照的独立证据是进、出口两个计量点。仿真器知道没有进出料；模型没有看到单独的班组停料确认记录。对模型的判据是“同期观测相容”，对确切操作状态保留未知有依据。三例均未在现场操作或验证，亦未做独立工程师首答。误采率、误拒率和节省工时仍无实测依据。
 
@@ -62,10 +62,10 @@
 
 ### 服务可用性与结构失败
 
-同一配置下再次运行停料和断更，两次首轮均为 HTTP 502。随后用项目默认 gpt-6.1-sol 做交叉检查，停料首轮仍为 502，断更得到两轮 HTTP 200。默认模型的原始摘要正确区分了两条旧液位记录和新鲜入口流量，但输出了 9 项发现，契约上限为 8，最终用户没有取得这份回答。该次拒绝说明精简引用不能保证模型遵守所有数组限制。[停料复验](../artifacts/opcua-runtime/tank_idle_f/investigation.json) · [断更复验](../artifacts/opcua-runtime/tank_missing_f/investigation.json) · [默认模型停料](../artifacts/opcua-runtime/tank_idle_default/investigation.json) · [默认模型断更](../artifacts/opcua-runtime/tank_missing_default/investigation.json)
+同一配置下再次运行停料和断更，两次首轮均为 HTTP 502。随后用项目默认 gpt-6.1-sol 做交叉检查，停料首轮仍为 502，断更得到两轮 HTTP 200。默认模型的原始摘要正确区分了两条旧液位记录和新鲜入口流量，但输出了 9 项发现，契约上限为 8，最终用户没有取得这份回答。该次拒绝说明精简引用不能保证模型遵守所有数组限制。[停料复验](../../artifacts/opcua-runtime/tank_idle_f/investigation.json) · [断更复验](../../artifacts/opcua-runtime/tank_missing_f/investigation.json) · [默认模型停料](../../artifacts/opcua-runtime/tank_idle_default/investigation.json) · [默认模型断更](../../artifacts/opcua-runtime/tank_missing_default/investigation.json)
 
-末轮断更复验取得 v3.19 正式回答。F5–F8 指出自动液位末段与入口流量末段仅边界相接，同期可计算时长为零。R1、R2 要求先核对采集链路和取得同期独立液位；R3 正确要求补出口计量。R4 声称整次调查没有可用的文档检索工具，这一说明应拒绝：首轮请求实际提供了 search_documents，模型仅选择了测量读取；最终作答轮没有提供工具。已核对模型实际收到的请求和工具选择。该语义错误不会被引用数量或 JSON 校验识别。[断更最终回答及逐轮记录](../artifacts/opcua-runtime/tank_missing_g/investigation.json) · [同批停料服务失败记录](../artifacts/opcua-runtime/tank_idle_g/investigation.json)
+末轮断更复验取得 v3.19 正式回答。F5–F8 指出自动液位末段与入口流量末段仅边界相接，同期可计算时长为零。R1、R2 要求先核对采集链路和取得同期独立液位；R3 正确要求补出口计量。R4 声称整次调查没有可用的文档检索工具，这一说明应拒绝：首轮请求实际提供了 search_documents，模型仅选择了测量读取；最终作答轮没有提供工具。已核对模型实际收到的请求和工具选择。该语义错误不会被引用数量或 JSON 校验识别。[断更最终回答及逐轮记录](../../artifacts/opcua-runtime/tank_missing_g/investigation.json) · [同批停料服务失败记录](../../artifacts/opcua-runtime/tank_idle_g/investigation.json)
 
-停料的最后一次 v3.19 复验，首轮成功选取测量，冻结证据显示三点有 25 秒共同观测：液位 5.00 m、进出口均为 0 m³/h。最终作答请求返回 502。该版本没有可评的停料建议。可评的停料回答来自 v3.17 和 v3.18。[最后一次停料回执](../artifacts/opcua-runtime/tank_idle_h/investigation.json)
+停料的最后一次 v3.19 复验，首轮成功选取测量，冻结证据显示三点有 25 秒共同观测：液位 5.00 m、进出口均为 0 m³/h。最终作答请求返回 502。该版本没有可评的停料建议。可评的停料回答来自 v3.17 和 v3.18。[最后一次停料回执](../../artifacts/opcua-runtime/tank_idle_h/investigation.json)
 
 **总计**：16 次真实模型调查，产生 5 份可交付回答；8 次调查因 HTTP 502 未完成，3 次因结构校验拒绝。新账本使用 25/100 个外部请求，其中 17 个 HTTP 200、8 个 HTTP 502，自动重试为零。最终 v3.19 的 10 次调查中，进料与断更各取得 1 份可交付回答，停料为 0 份。其余运行均保留。重复案例、不同版本和两种模型使这些计数只适合解释本轮运行；没有真实现场准确率或可靠率估计。

@@ -8,9 +8,9 @@
 
 | 问题 | 可直接阅读的证据 |
 | --- | --- |
-| 坏点会不会掩盖真正的告警？ | 在真实协议与 v3.13 真实模型联合运行中，温度点返回 Bad，独立振动点仍以可信的 12.6 mm/s 触发告警。模型分别建议核查设备振动和温度测量链。 [混合质量运行记录](docs/INDUSTRIALSIM_RUNTIME_VALIDATION.md#p6-补充联合验收2026-11-16) |
+| 坏点会不会掩盖真正的告警？ | 在真实协议与 v3.13 真实模型联合运行中，温度点返回 Bad，独立振动点仍以可信的 12.6 mm/s 触发告警。模型分别建议核查设备振动和温度测量链。 [混合质量运行记录](docs/reports/INDUSTRIALSIM_RUNTIME_VALIDATION.md#p6-补充联合验收2026-11-16) |
 | 哪些调查决定是模型做的？ | v3.11 的有规程和空检索对照都由模型发起文档检索。v3.14 的有规程用例只选择读取测量，第二轮受预算约束，最后虽生成待确认提案，仍漏了适用规程。 [有／无规程的真实模型对照](docs/archive/P6_V3_FOLLOW_UP_20261119.md#p6-v313-acceptance-follow-up-2026-11-16) · [工具与请求复盘](docs/archive/P6_V3_FOLLOW_UP_20261119.md#p6-tool-budget-review-2026-11-19) |
-| 建议怎样变成可追溯的工作？ | v3.14 真实模型稳定工况已从告警、调查、审批贯通至关闭，维修历史和审计均可回查。 [真实模型与关闭回执](docs/PORTFOLIO_REAL_MODEL_CASE.md) · v3.14 Fake 的 P-101 温度告警在确认前有 0 张工单，确认后创建唯一 Draft，填写结果后可按设备查到 Closed 工单。 [同案审批与维修记录](docs/PORTFOLIO_WORK_ORDER_CASE.md) · v3.5 的一次真实模型调查中，用户确认后创建了一张关联 Draft 工单。该次建议漏用了已有恢复证据。重复确认、撤权和写入失败的处理另有集成验证。 [调查与工单记录](docs/archive/P6_V3_FOLLOW_UP_20261119.md#2026-11-09-local-workbench-acceptance) · [审批与回滚验证](docs/archive/P4_WORK_ORDER_VALIDATION.md#verification) |
+| 建议怎样变成可追溯的工作？ | v3.14 / v3.16 真实模型稳定工况已从告警、调查、审批贯通至关闭，维修历史和审计均可回查。 [真实模型与关闭回执](docs/reports/PORTFOLIO_REAL_MODEL_CASE.md) · v3.14 Fake 的 P-101 温度告警在确认前有 0 张工单，确认后创建唯一 Draft，填写结果后可按设备查到 Closed 工单。 [同案审批与维修记录](docs/reports/PORTFOLIO_WORK_ORDER_CASE.md) · v3.5 的一次真实模型调查中，用户确认后创建了一张关联 Draft 工单。该次建议漏用了已有恢复证据。重复确认、撤权和写入失败的处理另有集成验证。 [调查与工单记录](docs/archive/P6_V3_FOLLOW_UP_20261119.md#2026-11-09-local-workbench-acceptance) · [审批与回滚验证](docs/archive/P4_WORK_ORDER_VALIDATION.md#verification) |
 
 想亲手操作，可从源码启动内置模拟源和默认 Fake 模型，体验调查、审批和工单处理。要演示当前源码的真实 OPC UA 链路，可按接入步骤从相邻仓库构建 IndustrialSim，再运行三点场景。 [源码 Docker 指南](docs/DOCKER.md) · [工作台接入步骤](docs/INDUSTRIALSIM_WORKBENCH.md)
 
@@ -39,9 +39,9 @@
 | 模块 | 当前范围 |
 |---|---|
 | 资产运维业务 | 已实现资产、告警、资料权限和工单处理；独立集成测试覆盖人工填写结果、完成、关闭和审计。 [工单生命周期测试](tests/PlantOps.Tests/WorkOrderTests.cs) |
-| AI 只读调查 | 已接通后台 v3 调查、按需只读工具、逐点可信度、原始观测变化与授权引用；稳定工况和有规程／空检索均有真实回答及失败记录，独立盲测尚缺案例。 [分模型验收](docs/PORTFOLIO_FOLLOWUP_READS.md) |
+| AI 只读调查 | 已接通后台 v3 调查（当前 `v3.19`）、按需只读工具、逐点可信度、原始观测与末段连续相等区间及授权引用；稳定工况、有规程／空检索及储罐三变体均有真实回答及失败记录，独立盲测尚缺案例。 [分模型验收](docs/reports/PORTFOLIO_FOLLOWUP_READS.md) · [储罐三变体实测](docs/reports/TANK_INSTRUMENT_REVIEW.md) |
 | OPC UA | 已实现受控多点常驻采集、重连及健康展示；本机三点 30 分钟运行与浏览器核查已有验证，完整故障矩阵、工业网络及长期容量仍待验收 |
-| AI 动作审批 | 建单及追加备注提案有编辑、确认、事务内复核与幂等回执。历史真实模型案例到 Draft；当前源码从同一调查到人工处理并关闭的联合验收仍开放。 |
+| AI 动作审批 | 建单及追加备注提案有编辑、确认、事务内复核与幂等回执。v3.14 Fake 与 v3.14/v3.16 真实模型案例均已从告警经浏览器确认贯通至工单 Closed；当前 `v3.19` 全库回归、`v3.19` 浏览器闭环及独立盲测仍待补齐。 |
 
 提案由有维护权限的调查发起人本人核对和确认，有效期 15 分钟，执行时复核权限、资料和版本。整理和确认草稿不新增模型调用。现场根因正确率和维护收益尚无实测依据。 [调查与工单契约](docs/INVESTIGATION_RESPONSE_V3.md) · [开发计划与验收状态](ROADMAP.md)
 
@@ -133,7 +133,7 @@ npm run dev
 
 默认 AI 使用 Fake Provider，不访问外网。真实模型为可选配置，接入方法见 [AI 配置指南](docs/AI_PROVIDER_SETUP.md)；模拟结果与真实模型结果分别标记。
 
-要让 Docker 工作台显示 IndustrialSim 三点数据，按 [工作台接入指南](docs/INDUSTRIALSIM_WORKBENCH.md) 配置。需要在隔离测试库复验固定场景、协议与故障恢复时，查阅 [三点采集复验](docs/INDUSTRIALSIM_RUNTIME_VALIDATION.md)。
+要让 Docker 工作台显示 IndustrialSim 三点数据，按 [工作台接入指南](docs/INDUSTRIALSIM_WORKBENCH.md) 配置。需要在隔离测试库复验固定场景、协议与故障恢复时，查阅 [三点采集复验](docs/reports/INDUSTRIALSIM_RUNTIME_VALIDATION.md)。
 
 ## 文档
 

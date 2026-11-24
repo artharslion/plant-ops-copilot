@@ -1,6 +1,6 @@
 # OPC UA 集成
 
-[开发计划 P5](../ROADMAP.md#3-p5opc-ua-持续采集与实时数据底座) · [本机复现与验收记录](INDUSTRIALSIM_RUNTIME_VALIDATION.md) · [隔离协议实验](../deploy/opcua/README.md)
+[开发计划 P5](../ROADMAP.md#3-p5opc-ua-持续采集与实时数据底座) · [本机复现与验收记录](reports/INDUSTRIALSIM_RUNTIME_VALIDATION.md) · [隔离协议实验](../deploy/opcua/README.md)
 
 普通 Worker 可在显式启用的 Development 回环环境中，通过 OPC UA 采集数值变量。受控运行使用匿名只读连接及明确批准的节点。外部受信加密 Server 属于可选的 P5.5，隔离实验中的加密自检有独立入口。
 
@@ -31,4 +31,4 @@ Connector 使用 `StatusValueTimestamp`，由状态、值或 SourceTimestamp 变
 
 配置、身份、节点元数据或安全策略拒绝后，来源保持 `Faulted`，由管理员核对并更新配置。连接中断进入 `Reconnecting`，采用带抖动的指数退避（上限 30 秒）。复连重建 Session、Subscription 和 MonitoredItems，重新解析 Namespace 并记录新的采样区间。断开期间保留可能缺口，待收到新样本后更新可用性。当前流程未实现历史回补、通用 Republish 或 TransferSubscriptions；切换来源需明确操作。
 
-[验收记录](INDUSTRIALSIM_RUNTIME_VALIDATION.md)保存三点 30 分钟运行、重复停服与 Namespace 重排、Worker 强停、Session 保活期间停发、独立 PostgreSQL 暂停与恢复的结果。现场网络、证书运维、真实溢出和其余可靠性矩阵的状态见 [开发计划 P5](../ROADMAP.md#3-p5opc-ua-持续采集与实时数据底座)。
+[验收记录](reports/INDUSTRIALSIM_RUNTIME_VALIDATION.md)保存三点 30 分钟运行、重复停服与 Namespace 重排、Worker 强停、Session 保活期间停发、独立 PostgreSQL 暂停与恢复的结果。现场网络、证书运维、真实溢出和其余可靠性矩阵的状态见 [开发计划 P5](../ROADMAP.md#3-p5opc-ua-持续采集与实时数据底座)。
