@@ -1,0 +1,103 @@
+name: plantops-gcp
+x-environment: &environment
+  ASPNETCORE_ENVIRONMENT: Development
+  ConnectionStrings__PlantOps: Host=database;Port=5432;Database=plantops;Username=plantops;Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD};GSS Encryption Mode=Disable
+  AI__Provider: Fake
+  Telemetry__SimulationEnabled: "false"
+  Telemetry__RawRetentionDays: "1"
+  Outbox__RetentionEnabled: "true"
+  Outbox__SentRetentionHours: "24"
+  OpcUa__LocalRuntimeEnabled: "true"
+  OpcUa__ApprovedEndpoints__industrial-sim-workbench__Url: opc.tcp://127.0.0.1:48481
+  OpcUa__ApprovedEndpoints__industrial-sim-workbench__ApplicationUri: urn:industrial-sim:server
+  OpcUa__ApprovedEndpoints__industrial-sim-workbench__NamespaceUri: urn:industrial-sim:runtime
+  OpcUa__ApprovedEndpoints__industrial-sim-workbench__Nodes__0: String:plantops-p101/vibration
+  OpcUa__ApprovedEndpoints__industrial-sim-workbench__Nodes__1: String:plantops-p101/temperature
+  OpcUa__ApprovedEndpoints__industrial-sim-workbench__Nodes__2: String:plantops-p101/referenceTemperature
+  OpcUa__ApprovedEndpoints__industrial-sim-workbench__CertificateRoot: /tmp/plantops-opcua
+services:
+  database:
+    image: postgres:17@sha256:d74eeac9a635390a49bc21bd49fccd973de707e2a53a76ac49b552b8712ec46f
+    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=40"]
+    mem_limit: 192m
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: plantops
+      POSTGRES_USER: plantops
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U plantops -d plantops]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  app:
+    image: ${WEB_API_IMAGE:?Set WEB_API_IMAGE}
+    mem_limit: 320m
+    restart: unless-stopped
+    environment:
+      <<: *environment
+      PLANTOPS_INITIALIZE_DB: ${PLANTOPS_INITIALIZE_DB:-false}
+      Demo__Password: ${DEMO_PASSWORD:-}
+      Demo__SeedHistory: "false"
+      AllowedHosts: localhost;127.0.0.1;app;${PUBLIC_DOMAIN:?Set PUBLIC_DOMAIN}
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+      DOTNET_GCHeapHardLimit: "0x10000000"
+    volumes:
+      - documents:/var/lib/plantops/documents
+      - api-keys:/home/app/.aspnet/DataProtection-Keys
+    healthcheck:
+      test: ["CMD", "bash", "/app/healthcheck.sh"]
+      interval: 15s
+      timeout: 10s
+      start_period: 180s
+      retries: 6
+    depends_on:
+      database:
+        condition: service_healthy
+  runtime:
+    image: ${WORKER_SIM_IMAGE:?Set WORKER_SIM_IMAGE}
+    stop_grace_period: 25s
+    mem_limit: 512m
+    restart: unless-stopped
+    environment:
+      <<: *environment
+      DOTNET_GCHeapHardLimit: "0x14000000"
+    ports:
+      - "127.0.0.1:8081:8081"
+    volumes:
+      - documents:/var/lib/plantops/documents
+      - simulator:/app/simulator-data
+    healthcheck:
+      test: ["CMD", "bash", "/app/runtime-healthcheck.sh"]
+      interval: 15s
+      timeout: 10s
+      start_period: 180s
+      retries: 6
+    depends_on:
+      app:
+        condition: service_healthy
+  caddy:
+    image: caddy:2.9-alpine
+    mem_limit: 96m
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      PUBLIC_DOMAIN: ${PUBLIC_DOMAIN:?Set PUBLIC_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      app:
+        condition: service_healthy
+volumes:
+  database:
+  documents:
+  api-keys:
+  simulator:
+  caddy-data:
+  caddy-config:

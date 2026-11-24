@@ -8,7 +8,7 @@
 | --- | --- |
 | 面试演示、判断已验证到哪一步 | [无需账号的三个案例](../README.md#面试时可以核查什么) · [作品集完成条件](../PROJECT_SPEC.md#作品集的完成条件) · [当前投入顺序](../ROADMAP.md#1-定位边界与阶段顺序) |
 | 本地开发、代码检查 | [开发指南](DEVELOPMENT.md) · [代码风格](CODE_STYLE.md) |
-| 启动或维护容器 | [源码 Docker](DOCKER.md) · [Docker Hub](../deploy/dockerhub/README.md) · [Northflank](../deploy/northflank/README.md) |
+| 启动或维护容器 | [源码 Docker](DOCKER.md) · [Docker Hub](../deploy/dockerhub/README.md) · [Northflank](../deploy/northflank/README.md) · [GCP Always Free VM](../deploy/gcp/README.md) |
 | 接入 IndustrialSim 或复验采集 | [工作台接入](INDUSTRIALSIM_WORKBENCH.md) · [OPC UA 集成](OPCUA_INTEGRATION.md) · [隔离三点复验](reports/INDUSTRIALSIM_RUNTIME_VALIDATION.md) |
 | 核对业务边界、数据关系或服务分层 | [项目规格](../PROJECT_SPEC.md) · [领域模型](DOMAIN_MODEL.md) · [系统架构](../ARCHITECTURE.md) |
 | 配置 AI 模型与工作台模式 | [模型接入与密钥](AI_PROVIDER_SETUP.md) · [工作台 AI 模式](AI_SETTINGS.md) |
