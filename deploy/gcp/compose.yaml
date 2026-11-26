@@ -15,11 +15,13 @@ x-environment: &environment
   OpcUa__ApprovedEndpoints__industrial-sim-workbench__Nodes__1: String:plantops-p101/temperature
   OpcUa__ApprovedEndpoints__industrial-sim-workbench__Nodes__2: String:plantops-p101/referenceTemperature
   OpcUa__ApprovedEndpoints__industrial-sim-workbench__CertificateRoot: /tmp/plantops-opcua
+  DOTNET_gcServer: "0"
+  Logging__LogLevel__Microsoft.EntityFrameworkCore: Warning
 services:
   database:
     image: postgres:17@sha256:d74eeac9a635390a49bc21bd49fccd973de707e2a53a76ac49b552b8712ec46f
-    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=40"]
-    mem_limit: 192m
+    command: ["postgres", "-c", "shared_buffers=32MB", "-c", "max_connections=30"]
+    mem_limit: 160m
     restart: unless-stopped
     environment:
       POSTGRES_DB: plantops
@@ -34,7 +36,7 @@ services:
       retries: 12
   app:
     image: ${WEB_API_IMAGE:?Set WEB_API_IMAGE}
-    mem_limit: 320m
+    mem_limit: 224m
     restart: unless-stopped
     environment:
       <<: *environment
@@ -43,7 +45,7 @@ services:
       Demo__SeedHistory: "false"
       AllowedHosts: localhost;127.0.0.1;app;${PUBLIC_DOMAIN:?Set PUBLIC_DOMAIN}
       ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
-      DOTNET_GCHeapHardLimit: "0x10000000"
+      DOTNET_GCHeapHardLimit: "0x08000000"
     volumes:
       - documents:/var/lib/plantops/documents
       - api-keys:/home/app/.aspnet/DataProtection-Keys
@@ -59,11 +61,11 @@ services:
   runtime:
     image: ${WORKER_SIM_IMAGE:?Set WORKER_SIM_IMAGE}
     stop_grace_period: 25s
-    mem_limit: 512m
+    mem_limit: 384m
     restart: unless-stopped
     environment:
       <<: *environment
-      DOTNET_GCHeapHardLimit: "0x14000000"
+      DOTNET_GCHeapHardLimit: "0x0A000000"
     ports:
       - "127.0.0.1:8081:8081"
     volumes:
