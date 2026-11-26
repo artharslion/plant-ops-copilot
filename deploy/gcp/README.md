@@ -18,7 +18,7 @@
 `runtime` 仅把 `8081` 绑定在 VM 本机回环 `127.0.0.1:8081`（无认证，禁止放行防火墙）。需要手动触发故障或升温场景时，通过 SSH 端口转发访问：
 
 ```powershell
-gcloud compute ssh plantops-demo --zone=us-west1-b -- -L 8081:127.0.0.1:8081
+gcloud compute ssh plantops-demo --zone=us-west1-b --project=project-661fda0b-adc5-4918-961 --ssh-flag="-L 8081:127.0.0.1:8081"
 ```
 
 随后在本地浏览器打开 `http://127.0.0.1:8081`，参考 [Northflank 演示与场景操作](../northflank/README.md#5-访问检查场景与排查) 运行场景。
