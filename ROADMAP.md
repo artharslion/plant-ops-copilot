@@ -1,6 +1,6 @@
 # Plant Ops Copilot 开发计划
 
-源码与验收状态核对至 2026-11-24，当前 Prompt 为 `investigation-advice-v3.19`。P5–P9 沿用既有编号，近期交付与长期目标见第 1 节。
+源码与验收状态核对至 2026-11-26，当前 Prompt 为 `investigation-advice-v3.19`。P5–P9 沿用既有编号，近期交付与长期目标见第 1 节。
 
 ## 1. 定位、边界与阶段顺序
 
@@ -10,7 +10,7 @@
 
 | 顺序 | 投入项与当前状态 | 完成核查标准与说明 |
 | --- | --- | --- |
-| 1 | **已完成 Fake（v3.14）与真实模型（v3.14 / v3.16）同案闭环。** P-101 告警均经浏览器审批、建单并关闭，维修历史与审计可回查。[真实模型关闭回执](docs/reports/PORTFOLIO_FOLLOWUP_READS.md) · [Fake 同案记录](docs/reports/PORTFOLIO_WORK_ORDER_CASE.md) | 从同一告警查到 AiRun、证据、确认回执与工单 ID（确认前 0 工单、确认后唯一 Draft、关闭后 v5 维修历史）。线上海外演示仍固定于 `2026-10-29` 镜像，封版前按需刷新部署。 |
+| 1 | **已完成 Fake（v3.14）与真实模型（v3.14 / v3.16）同案闭环。** P-101 告警均经浏览器审批、建单并关闭，维修历史与审计可回查。[真实模型关闭回执](docs/reports/PORTFOLIO_FOLLOWUP_READS.md) · [Fake 同案记录](docs/reports/PORTFOLIO_WORK_ORDER_CASE.md) | 从同一告警查到 AiRun、证据、确认回执与工单 ID（确认前 0 工单、确认后唯一 Draft、关闭后 v5 维修历史）。当前 `v3.19`（含 `IndustrialSim` 死锁修复 `61a2c10`）已部署并验收于 GCP Always Free `e2-micro`（`https://35-212-143-24.sslip.io`，`AI__Provider=Fake`，[GCP 部署与验证](deploy/gcp/README.md#2026-11-24-至-2026-11-26-部署与验证记录)）；原 Northflank 演示仍固定于 `2026-10-29` 镜像。 |
 | 2 | **对比传统排查与 AI 辅助排查（P8 支撑 P6）：拆分为作品集基线与独立盲测增强。** | **作品集基线（Portfolio Ready）**：使用公开外部事故改编的可复现案例（如 CSB CAPECO 储罐三变体 [储罐仪表对照](docs/reports/TANK_INSTRUMENT_REVIEW.md)）展示“人工查表 vs AI 取证”的差异，同时如实注明独立盲测样本为 0。<br>**独立盲测增强（不阻塞 MVP 封版与 P7/P9）**：后续有独立评审者提供未调优案例时，按 [同案评审表](docs/PORTFOLIO_PAIRED_REVIEW.md) 与 [语义评审矩阵](docs/AI_INVESTIGATION_QUALITY.md#p6-semantic-review-matrix) 补齐工程师首答与盲评计数。 |
 | 3 | **先解决可用性与结构拒单前置问题，再定向复验真实模型（P6）。** | v3.17–v3.19 实测暴露两项阻塞可用性的前置问题：(1) 中继 HTTP 502 高发（无重试时直接中断调查）；(2) 数组超限导致应用拒收（`findings` 9 > 8、引用 11 > 8）及默认模型漏查规程。需先评估更稳定端点／受控重试与 Schema 约束，再在新授权上限内复验稳定、储罐三变体及有规程／空检索对照，并按需补充一例 `v3.19+` 同案关闭记录。 |
 

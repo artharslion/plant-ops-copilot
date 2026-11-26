@@ -16,13 +16,13 @@
 
 ## 托管演示
 
-**[打开 Plant Ops Copilot 在线工作台](https://p01--plant-ops-copilot-web-api--m4ypq7wr8x2f.code.run/)**
+**[打开当前 v3.19 在线工作台（GCP Always Free VM）](https://35-212-143-24.sslip.io/)**
 
-部署说明记录的是 2026-10-29 验证的固定镜像。Northflank 使用 Web + API、Worker + IndustrialSim 两个组合服务及 PostgreSQL，演示账号由环境维护者提供。当前源码的调查效果见下方验收范围。
+当前在线演示部署于 GCP `e2-micro` + Caddy 自动 HTTPS，运行 `v3.19` 组合镜像（`web-api:v319-20261124` + 修复死锁后的 `worker-sim:v319-20261126`）与 PostgreSQL 17，默认 `AI__Provider=Fake`（0 次外部模型调用），演示账号由环境维护者提供。 [应用存活检查](https://35-212-143-24.sslip.io/health/live) · [数据库就绪检查](https://35-212-143-24.sslip.io/health/ready) · [GCP 部署与验证记录](deploy/gcp/README.md#2026-11-24-至-2026-11-26-部署与验证记录)
+
+早先基于 `2026-10-29` 固定镜像的 Northflank 演示与部署说明保留于：[Northflank 在线工作台](https://p01--plant-ops-copilot-web-api--m4ypq7wr8x2f.code.run/)（[存活检查](https://p01--plant-ops-copilot-web-api--m4ypq7wr8x2f.code.run/health/live) · [就绪检查](https://p01--plant-ops-copilot-web-api--m4ypq7wr8x2f.code.run/health/ready) · [Northflank 部署与接入说明](deploy/northflank/README.md)）。
 
 重点演示链路：**North Plant → Cooling Pump P-101 → OPC UA 测量与趋势 → 高振动告警 → AI 证据调查 → 人工确认工单**。IndustrialSim 提供振动、温度和参考温度三个仿真测点，经真实 OPC UA 协议采集；数值由模拟场景控制，正常恒值不代表采集停止。AI 调查由人员手动发起，是否使用真实模型取决于该环境的服务端配置与页面设置。
-
-[应用存活检查](https://p01--plant-ops-copilot-web-api--m4ypq7wr8x2f.code.run/health/live) · [数据库就绪检查](https://p01--plant-ops-copilot-web-api--m4ypq7wr8x2f.code.run/health/ready) · [Northflank 部署与接入说明](deploy/northflank/README.md)
 
 ## 功能概览
 
@@ -137,6 +137,7 @@ npm run dev
 
 ## 文档
 
+- [GCP Always Free VM 部署与验证](deploy/gcp/README.md)：单台 `e2-micro`、`v3.19` 组合镜像、Caddy 自动 HTTPS、低内存调优与 8081 安全隧道。
 - [Northflank 部署与接入](deploy/northflank/README.md)：两个组合镜像、数据库、域名、HTTPS 实时连接、测点接入与模拟场景。
 - [Docker 指南](docs/DOCKER.md)：完整容器启动、配置、存储与日常操作。
 - [本地开发指南](docs/DEVELOPMENT.md)：完整启动、配置、业务演示、健康检查与测试方法。
