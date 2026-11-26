@@ -9,9 +9,25 @@ namespace PlantOps.AI;
 // ledger is required; corrupt, missing or locked ledgers fail closed before HTTP.
 internal static class ExternalRequestLedger
 {
+    private static readonly AsyncLocal<string?> TestLedgerPath = new();
+
+    internal static IDisposable ScopeForTest(string path)
+    {
+        var previous = TestLedgerPath.Value;
+        TestLedgerPath.Value = path;
+        return new LedgerScope(previous);
+    }
+
+    private static string? ActivePath() => TestLedgerPath.Value ?? Environment.GetEnvironmentVariable("PLANTOPS_LLM_REQUEST_LEDGER");
+
+    private sealed class LedgerScope(string? previous) : IDisposable
+    {
+        public void Dispose() => TestLedgerPath.Value = previous;
+    }
+
     public static void RecordCompletion(byte[] body, LlmCompletion completion, Guid? leaseId)
     {
-        var path = Environment.GetEnvironmentVariable("PLANTOPS_LLM_REQUEST_LEDGER");
+        var path = ActivePath();
         if (string.IsNullOrEmpty(path))
         {
             return;
@@ -34,7 +50,7 @@ internal static class ExternalRequestLedger
 
     public static void Reserve(string model, byte[] body)
     {
-        var path = Environment.GetEnvironmentVariable("PLANTOPS_LLM_REQUEST_LEDGER");
+        var path = ActivePath();
         if (string.IsNullOrEmpty(path))
         {
             return;

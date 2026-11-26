@@ -218,7 +218,7 @@ public sealed class AiGatewayTests
             Assert.Equal(Secret, request.Headers.Authorization.Parameter);
             Assert.Equal("application/json", request.Content!.Headers.ContentType!.MediaType);
             using var body = JsonDocument.Parse(await request.Content.ReadAsStringAsync(ct));
-            Assert.Equal("gpt-6.1-sol", body.RootElement.GetProperty("model").GetString());
+            Assert.Equal("gpt-6.2-sol", body.RootElement.GetProperty("model").GetString());
             Assert.False(body.RootElement.GetProperty("stream").GetBoolean());
             Assert.Equal(500, body.RootElement.GetProperty("max_completion_tokens").GetInt32());
             Assert.Equal("low", body.RootElement.GetProperty("reasoning_effort").GetString());
@@ -256,43 +256,110 @@ public sealed class AiGatewayTests
     }
 
     [Fact]
-    public async Task TransientRetryConsumesBothReservations()
+    public async Task ExplicitHttpErrorReleasesReservationSoFullBudgetRetrySucceeds()
     {
         var count = 0;
-        using var handler = new Handler((_, _) => Task.FromResult(++count == 1 ? Response("secret response", HttpStatusCode.ServiceUnavailable) : Response(Hello)));
+        var delays = new List<TimeSpan>();
+        using var handler = new Handler((_, _) => Task.FromResult(++count == 1 ? Response("secret response", HttpStatusCode.BadGateway) : Response(Hello)));
         using var client = new HttpClient(handler);
-        using var budget = new LlmBudget();
-        await Gateway(client, new()
+        using var budget = new LlmBudget(new(MaxOutputTokens: 6000));
+        var gateway = new OpenAiCompatibleGateway(client, Options.Create(new AiOptions
         {
             Provider = "OpenAiCompatible",
             ApiKey = Secret,
             MaxRetries = 1
-        }).CompleteAsync(Request, budget);
+        }), delay: (duration, _) =>
+        {
+            delays.Add(duration);
+            return Task.CompletedTask;
+        });
+        await gateway.CompleteAsync(Request with
+        {
+            MaxOutputTokens = 6000
+        }, budget);
         Assert.Equal(2, handler.Calls);
         Assert.Equal(2, budget.Attempts);
         Assert.Equal(1, budget.ModelRounds);
-        Assert.Equal(503, budget.ReservedOutputTokens);
+        Assert.Equal(1, budget.UnknownUsageAttempts);
+        Assert.Equal(1, budget.ReportedUsageAttempts);
+        Assert.Equal(0, budget.UnknownOutputReservation);
+        Assert.Equal(3, budget.ReservedOutputTokens);
+        Assert.Equal([TimeSpan.FromSeconds(1)], delays);
+        Assert.Contains(budget.Diagnostics, x => x.GetProperty("stage").GetString() == "response-headers"
+            && x.GetProperty("outcome").GetString() == "Received"
+            && x.GetProperty("details").GetProperty("httpStatus").GetInt32() == 502);
+        Assert.Contains(budget.Diagnostics, x => x.GetProperty("stage").GetString() == "response-headers"
+            && x.GetProperty("outcome").GetString() == "RetryScheduled");
     }
 
     [Theory]
     [InlineData(HttpStatusCode.ServiceUnavailable, LlmFailure.Unavailable)]
     [InlineData(HttpStatusCode.TooManyRequests, LlmFailure.RateLimited)]
-    public async Task RetryCannotExceedBudgetOrHideOriginalFailure(HttpStatusCode status, LlmFailure failure)
+    public async Task RepeatedHttpErrorReturnsOriginalFailureAndRespectsRetryAfter(HttpStatusCode status, LlmFailure failure)
     {
-        using var handler = new Handler((_, _) => Task.FromResult(Response("busy", status)));
+        var delays = new List<TimeSpan>();
+        using var handler = new Handler((_, _) =>
+        {
+            var response = Response("busy", status);
+            if (status == HttpStatusCode.TooManyRequests)
+            {
+                response.Headers.RetryAfter = new(TimeSpan.FromSeconds(3));
+            }
+            return Task.FromResult(response);
+        });
         using var client = new HttpClient(handler);
         using var budget = new LlmBudget(new(MaxOutputTokens: 500));
-        var exception = await Assert.ThrowsAsync<LlmException>(() => Gateway(client,
-            new()
+        var gateway = new OpenAiCompatibleGateway(client, Options.Create(new AiOptions
+        {
+            Provider = "OpenAiCompatible",
+            ApiKey = Secret,
+            MaxRetries = 2
+        }), delay: (duration, _) =>
+        {
+            delays.Add(duration);
+            return Task.CompletedTask;
+        });
+        var exception = await Assert.ThrowsAsync<LlmException>(() => gateway.CompleteAsync(Request, budget));
+        Assert.Equal(failure, exception.Failure);
+        Assert.Equal(3, handler.Calls);
+        Assert.Equal(3, budget.Attempts);
+        Assert.Equal(3, budget.UnknownUsageAttempts);
+        Assert.Equal(0, budget.ReservedOutputTokens);
+        Assert.Equal(
+            status == HttpStatusCode.TooManyRequests
+                ? [TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(3)]
+                : [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2)],
+            delays);
+    }
+
+    [Fact]
+    public async Task ExternalLedgerCapStillBlocksRetryAfterHttpError()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "plantops-ledger-retry-" + Guid.NewGuid().ToString("N") + ".jsonl");
+        try
+        {
+            await File.WriteAllTextAsync(temp, "{\"kind\":\"authorization\",\"limit\":1}\n", Encoding.UTF8);
+            using var ledgerScope = ExternalRequestLedger.ScopeForTest(temp);
+            using var handler = new Handler((_, _) => Task.FromResult(Response("busy", HttpStatusCode.BadGateway)));
+            using var client = new HttpClient(handler);
+            using var budget = new LlmBudget();
+            var gateway = new OpenAiCompatibleGateway(client, Options.Create(new AiOptions
             {
                 Provider = "OpenAiCompatible",
                 ApiKey = Secret,
                 MaxRetries = 1
-            }).CompleteAsync(Request, budget));
-        Assert.Equal(failure, exception.Failure);
-        Assert.Equal(1, handler.Calls);
-        Assert.Equal(1, budget.Attempts);
-        Assert.Equal(500, budget.ReservedOutputTokens);
+            }), delay: (_, _) => Task.CompletedTask);
+            var exception = await Assert.ThrowsAsync<LlmException>(() => gateway.CompleteAsync(Request, budget));
+            Assert.Equal(LlmFailure.BudgetExceeded, exception.Failure);
+            Assert.Equal(1, handler.Calls);
+        }
+        finally
+        {
+            if (File.Exists(temp))
+            {
+                File.Delete(temp);
+            }
+        }
     }
 
     [Theory]

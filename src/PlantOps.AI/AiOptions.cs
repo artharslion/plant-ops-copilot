@@ -10,7 +10,7 @@ public sealed class AiOptions
 
     public string BaseUrl { get; set; } = "https://zzone.cc.cd/v1";
 
-    public string Model { get; set; } = "gpt-6.1-sol";
+    public string Model { get; set; } = "gpt-6.2-sol";
 
     public string ApiKey { get; set; } = string.Empty;
 
@@ -55,7 +55,7 @@ public sealed class AiOptions
             || string.IsNullOrWhiteSpace(Model) || Model.Length > 200 || Model.Any(char.IsControl)
             || (!string.IsNullOrEmpty(ReasoningEffort) && ReasoningEffort is not ("none" or "minimal" or "low" or "medium" or "high" or "xhigh" or "max"))
             || RunTimeoutSeconds is < 1 or > 600
-            || RequestTimeoutSeconds is < 1 or > 180 || RequestTimeoutSeconds > RunTimeoutSeconds || MaxRetries is < 0 or > 1
+            || RequestTimeoutSeconds is < 1 or > 180 || RequestTimeoutSeconds > RunTimeoutSeconds || MaxRetries is < 0 or > 2
             || MaxResponseBytes is < 1024 or > 262144)
         {
             throw new LlmException(LlmFailure.InvalidConfiguration);

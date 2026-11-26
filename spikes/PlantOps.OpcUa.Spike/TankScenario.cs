@@ -80,8 +80,9 @@ internal sealed class TankScenario : IProtocolScenario
                 config["AI:" + key] = Environment.GetEnvironmentVariable("AI__" + key);
             }
         }
+        var retries = Environment.GetEnvironmentVariable("AI__MaxRetries");
         config["AI:Provider"] = real ? "OpenAiCompatible" : "Fake";
-        config["AI:MaxRetries"] = "0";
+        config["AI:MaxRetries"] = retries is "0" or "1" or "2" ? retries : "0";
         config["AI:MaxInputTokens"] = "32000";
         config["AI:MaxOutputTokens"] = "6000";
         config["AI:StreamResponses"] = "true";

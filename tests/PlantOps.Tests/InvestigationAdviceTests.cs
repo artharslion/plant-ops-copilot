@@ -590,4 +590,62 @@ public sealed class InvestigationAdviceTests
         Assert.Equal(LlmFailure.InvalidRequest, error.Failure);
         Assert.False(called);
     }
+
+    [Fact]
+    public void TwelveFindingsAndTwelveEvidenceRefsAreAcceptedWhileThirteenReportArrayMaxItems()
+    {
+        var extraEvidence = Enumerable.Range(1, 12).Select(i => new InvestigationEvidence(
+            $"X{i}", "PointStatus", $"Point {i}", [$"Sample {i}."], "h", DateTimeOffset.UtcNow, Point,
+            PointStatus: new()
+            {
+                PointId = Point,
+                CurrentTrust = "Trusted",
+                CurrentAnomaly = "Present"
+            })).ToArray();
+        InvestigationEvidence[] ledger = [Evidence[0], .. extraEvidence];
+        var refs12 = extraEvidence.Select(x => x.Id).ToArray();
+        var baseFinding = new InvestigationFinding("F1", [Point.ToString()], "AlarmEvent", "MeasurementChain",
+            "AnomalySupported", "Scoped observation.", refs12);
+        var findings12 = Enumerable.Range(1, 12).Select(i => baseFinding with
+        {
+            Id = $"F{i}"
+        }).ToArray();
+        var valid12 = Valid(Point.ToString(), "X1") with
+        {
+            Findings = findings12
+        };
+        var accepted = InvestigationAdviceContract.ParseAndValidate(InvestigationAdviceContract.Serialize(valid12), ledger);
+        Assert.Equal(12, accepted.Findings.Length);
+        Assert.Equal(12, accepted.Findings[0].EvidenceRefs.Length);
+
+        var findings13 = Enumerable.Range(1, 13).Select(i => baseFinding with
+        {
+            Id = $"F{i}"
+        }).ToArray();
+        var tooManyFindings = Assert.Throws<LlmException>(() =>
+            InvestigationAdviceContract.ParseAndValidate(InvestigationAdviceContract.Serialize(valid12 with
+            {
+                Findings = findings13
+            }), ledger));
+        Assert.Equal("advice-shape", tooManyFindings.ValidationRule);
+        Assert.Equal("array-max-items", tooManyFindings.ValidationDetails!.Branch);
+        Assert.Equal("$.findings", tooManyFindings.ValidationDetails.Path);
+
+        var extra13 = new InvestigationEvidence("X13", "PointStatus", "Point 13", ["Sample 13."], "h", DateTimeOffset.UtcNow, Point,
+            PointStatus: new()
+            {
+                PointId = Point,
+                CurrentTrust = "Trusted",
+                CurrentAnomaly = "Present"
+            });
+        var refs13 = refs12.Append("X13").ToArray();
+        var tooManyRefs = Assert.Throws<LlmException>(() =>
+            InvestigationAdviceContract.ParseAndValidate(InvestigationAdviceContract.Serialize(valid12 with
+            {
+                Findings = [baseFinding with { EvidenceRefs = refs13 }]
+            }), [.. ledger, extra13]));
+        Assert.Equal("advice-shape", tooManyRefs.ValidationRule);
+        Assert.Equal("array-max-items", tooManyRefs.ValidationDetails!.Branch);
+        Assert.Equal("$.findings[0].evidenceRefs", tooManyRefs.ValidationDetails.Path);
+    }
 }

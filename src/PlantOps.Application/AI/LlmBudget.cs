@@ -213,6 +213,19 @@ public sealed class LlmBudget : IDisposable
         Attempts++;
     }
 
+    public void ReleaseHttpErrorReservation(int inputReservation, int outputReservation)
+    {
+        if (pendingReservation != (inputReservation, outputReservation))
+        {
+            throw new LlmException(LlmFailure.InvalidResponse);
+        }
+        pendingReservation = null;
+        ReservedInputTokens = Math.Max(0, ReservedInputTokens - inputReservation);
+        ReservedOutputTokens = Math.Max(0, ReservedOutputTokens - outputReservation);
+        UnknownInputReservation = Math.Max(0, UnknownInputReservation - inputReservation);
+        UnknownOutputReservation = Math.Max(0, UnknownOutputReservation - outputReservation);
+    }
+
     // A relay may add its own prompt. Reconcile reported usage against the whole run,
     // while preserving conservative reservations for attempts with unknown usage.
     public void ReconcileUsage(LlmUsage? usage, int inputReservation, int outputReservation)

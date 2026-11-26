@@ -9,7 +9,7 @@ using PlantOps.Application.AI;
 namespace PlantOps.AI;
 
 public sealed class OpenAiCompatibleGateway(HttpClient client, IOptions<AiOptions> settings,
-    ILogger<OpenAiCompatibleGateway>? logger = null) : ILlmGateway
+    ILogger<OpenAiCompatibleGateway>? logger = null, Func<TimeSpan, CancellationToken, Task>? delay = null) : ILlmGateway
 {
     public async Task<LlmCompletion> CompleteAsync(LlmRequest request, LlmBudget budget, CancellationToken cancellationToken = default)
     {
@@ -48,6 +48,7 @@ public sealed class OpenAiCompatibleGateway(HttpClient client, IOptions<AiOption
         for (var attempt = 0; ; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            TimeSpan? retryAfterDelay = null;
             try
             {
                 budget.ReserveAttempt(inputReservation, request.MaxOutputTokens);
@@ -109,9 +110,18 @@ public sealed class OpenAiCompatibleGateway(HttpClient client, IOptions<AiOption
                 });
                 if (!response.IsSuccessStatusCode)
                 {
+                    var failure = Classify(response.StatusCode);
                     logger?.LogWarning("AI transport failed: stage=http-status; status={Status}; attempt={Attempt}; cloudflare={Cloudflare}; via={Via}",
                         (int)response.StatusCode, attempt + 1, response.Headers.Contains("cf-ray"), response.Headers.Contains("Via"));
-                    throw new LlmException(Classify(response.StatusCode));
+                    if (failure is LlmFailure.Unavailable or LlmFailure.RateLimited)
+                    {
+                        budget.ReleaseHttpErrorReservation(inputReservation, request.MaxOutputTokens);
+                        if (response.Headers.RetryAfter?.Delta is { } delta && delta > TimeSpan.Zero)
+                        {
+                            retryAfterDelay = delta;
+                        }
+                    }
+                    throw new LlmException(failure);
                 }
                 logger?.LogInformation("AI transport: stage=response-headers; stream={Stream}; elapsedMs={ElapsedMs}; attempt={Attempt}",
                     options.StreamResponses, elapsed.ElapsedMilliseconds, attempt + 1);
@@ -220,10 +230,16 @@ public sealed class OpenAiCompatibleGateway(HttpClient client, IOptions<AiOption
                 });
                 throw;
             }
+            var baseDelay = TimeSpan.FromMilliseconds(1000 * (1 << Math.Min(attempt, 2)));
+            var wait = retryAfterDelay is { } ra && ra > baseDelay ? ra : baseDelay;
+            if (wait > TimeSpan.FromSeconds(5))
+            {
+                wait = TimeSpan.FromSeconds(5);
+            }
             using var backoff = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, budget.Deadline);
             try
             {
-                await Task.Delay(TimeSpan.FromMilliseconds(200), backoff.Token);
+                await (delay ?? Task.Delay)(wait, backoff.Token);
             }
             catch (OperationCanceledException)
             {

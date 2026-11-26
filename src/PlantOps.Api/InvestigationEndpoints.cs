@@ -17,7 +17,7 @@ public static class InvestigationEndpoints
             return new
             {
                 provider,
-                model = provider == "Fake" ? "fake" : configuration["AI:Model"] ?? "gpt-6.1-sol",
+                model = provider == "Fake" ? "fake" : configuration["AI:Model"] ?? "gpt-6.2-sol",
                 externalData = provider != "Fake"
             };
         });

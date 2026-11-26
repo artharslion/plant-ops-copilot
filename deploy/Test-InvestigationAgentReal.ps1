@@ -3,6 +3,7 @@ param(
     [ValidateSet('AutonomousRead', 'DirectFinish', 'RecordedRecovery', 'BriefLow', 'PublishedProcedure', 'EmptyProcedure')][string]$Mode = 'AutonomousRead',
     # Total allowance of the existing shared ledger. Each investigation still has at most four model rounds.
     [ValidateRange(1, 100)][int]$MaxRequests = 4,
+    [ValidateRange(0, 2)][int]$MaxRetries = 0,
     [switch]$AuthorizePaidModelCalls,
     [string]$LedgerPath = $env:PLANTOPS_LLM_REQUEST_LEDGER,
     [switch]$ValidateOnly
@@ -27,7 +28,7 @@ foreach ($name in $names) { $previous[$name] = [Environment]::GetEnvironmentVari
 try {
     . "$PSScriptRoot/Use-LocalAi.ps1"
     if ($env:AI__Provider -ne 'OpenAiCompatible' -or [string]::IsNullOrWhiteSpace($env:AI__ApiKey)) { throw 'Configured real provider required.' }
-    $env:AI__MaxRetries = '0'
+    $env:AI__MaxRetries = [string]$MaxRetries
     $env:AI__MaxInputTokens = '32000'
     $env:AI__MaxOutputTokens = '6000'
     $env:AI__MaxModelRounds = if ($Mode -eq 'DirectFinish') { '1' } else { '4' }
@@ -52,7 +53,7 @@ try {
     # Select exactly one test, so a failed autonomous attempt never triggers a fallback paid test.
     & dotnet test "$PSScriptRoot/../tests/PlantOps.Tests/PlantOps.Tests.csproj" --no-restore --filter "FullyQualifiedName=PlantOps.Tests.InvestigationAdviceAgentLiveTests.$method" --logger "trx;LogFileName=$reportRoot/results.trx" *> "$reportRoot/test.log"
     $testExit = $LASTEXITCODE
-    @{ mode = $Mode; ledgerPath = $ledger; externalSendLimit = $budget.Limit; reservedBefore = $budget.Reserved; reservedSends = @(Get-Content -LiteralPath $ledger | Select-Object -Skip 1).Count; automaticRetries = 0; testExit = $testExit; semanticReviewRequired = $true; manualApprovalPerformed = $false } |
+    @{ mode = $Mode; ledgerPath = $ledger; externalSendLimit = $budget.Limit; reservedBefore = $budget.Reserved; reservedSends = @(Get-Content -LiteralPath $ledger | Select-Object -Skip 1).Count; automaticRetries = $MaxRetries; testExit = $testExit; semanticReviewRequired = $true; manualApprovalPerformed = $false } |
         ConvertTo-Json | Set-Content -LiteralPath "$reportRoot/summary.json"
     Write-Output "Reports: $reportRoot; test exit: $testExit. No automatic retry or approval."
     if ($testExit -ne 0) { throw 'Acceptance failed; preserve reports and classify before any further external send.' }
