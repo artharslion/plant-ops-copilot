@@ -34,7 +34,7 @@
 | P5 最小链路 | 受控多点 OPC UA、普通 Worker 入库、P-101 三点及储罐 `m` / `m3/h` 映射、有限停服与数据库暂停恢复；含 `deploy/Test-TankInvestigation.ps1` 复验入口。 | [集成边界](docs/OPCUA_INTEGRATION.md) · [三点协议验证](docs/reports/INDUSTRIALSIM_RUNTIME_VALIDATION.md) · [储罐映射测试](tests/PlantOps.Tests/OpcUaMetadataTests.cs) |
 | P6 证据与 v3.20 输出 | 逐点可信度、当前/事件/恢复窗口、原始升温与**末段连续相等样本区间**派生事实、按需只读工具、聚焦引用约束（`findings` 与引用列表 ≤ 12 项）、Draft-07 `$ref` 无同级关键字校验、受控重试、冻结证据与引用核查；Host 注册 `InvestigationEngine`。 | [v3 契约](docs/INVESTIGATION_RESPONSE_V3.md) · [证据质量](docs/AI_INVESTIGATION_QUALITY.md) · [引擎实现](src/PlantOps.AI/InvestigationEngine.cs) · [引擎测试](tests/PlantOps.Tests/InvestigationAdviceTests.cs) |
 | P8 已有增量 | 运行版本/hash、用量来源、外部请求额度账本、逐轮工具供应与模型选择元数据（缺失保持未知）、离线汇总与可见仿真夹具回放。 | [调查诊断](docs/INVESTIGATION_DIAGNOSTICS.md) · [可见仿真记录](docs/INVESTIGATION_VISIBLE_FIXTURES.md) |
-| P9.1 / P9.2 主动式调查基线 | 无模型候选事件持久化（可信告警与坏值/断流观测分离、去重键/冷却/TTL 持久化）与受控自动只读调查（默认关闭、策略白名单、只读系统身份 `worker:proactive-investigator`、并发与每日预算闸门、退回人工与工程师接手建单）；已有离线单测、隔离库 Fake 集成测试与前端构建/单测验证（未跑真实模型与浏览器 E2E）。 | [候选与策略契约](src/PlantOps.Application/Proactive/ProactiveContracts.cs) · [候选与分派实现](src/PlantOps.Infrastructure/Proactive/ProactiveInvestigationService.cs) · [P9 测试](tests/PlantOps.Tests/ProactiveInvestigationTests.cs) |
+| P9.1 / P9.2 主动式调查基线 | 无模型候选事件持久化（可信告警与坏值/断流观测分离、去重键/冷却/TTL 持久化）与受控自动只读调查（默认关闭、策略白名单、只读系统身份 `worker:proactive-investigator`、并发与每日预算闸门、退回人工与工程师接手建单）；已完成全量离线/Fake 回归、3 项 `gpt-6.2-sol` 实时 API 验收与全栈浏览器 E2E 审批建单闭环。 | [候选与策略契约](src/PlantOps.Application/Proactive/ProactiveContracts.cs) · [候选与分派实现](src/PlantOps.Infrastructure/Proactive/ProactiveInvestigationService.cs) · [P9 验证报告](docs/reports/P9_PROACTIVE_VALIDATION.md) |
 
 `LegacyInvestigationEngine` 仅保留历史结果展示与回放兼容，不注册为生产调查服务。
 
@@ -60,7 +60,7 @@
 | P6.3 可核查联合分析 | v3.18–v3.20 增加末段连续相等样本区间、聚焦引用及 12 项数组上限，完成 CSB CAPECO 储罐三变体全链路复验。 | **2026-11-27 v3.20 复验（`gpt-6.2-sol`，`-MaxRetries 1`）**：进料（9 项发现）、断更、停料三变体 **3/3 全部 Succeeded**，0 次 502、0 次结构拒单；停料案对未设阈值的零流量偏保守（`NeedsInformation`）。[储罐三变体评审](docs/reports/TANK_INSTRUMENT_REVIEW.md#v320-复验与根因收口2026-11-26-至-2026-11-27) |
 | P6.4 页面与工单 | Fake（v3.14）与真实模型（v3.14/v3.16 `gpt-6.2-sol`）均已从告警经浏览器确认贯通至工单 Closed，维修历史与审计可回查。 | Pending 提案（如规程未闭合案）保持 0 工单符合契约；`v3.20` 尚未单独补跑一次浏览器闭环。 |
 
-**真实请求账本口径**：11 月 14–18 日 50 次额度已用完；11 月 20 日账本已用 **64 / 100**（余 36 次）；11 月 21 日储罐独立账本已用 **25 / 100**；11 月 26–27 日 `v3.20` 授权账本（`v320_20261126_50`）已用 **28 / 50**（余 22 次：探针 4 次、`$ref` 修复前诊断 11 次含 9 次 502 / 2 次 400、修复后 6 次调查 **13/13 HTTP 200**）。
+**真实请求账本口径**：11 月 14–18 日 50 次额度已用完；11 月 20 日账本已用 **64 / 100**（余 36 次）；11 月 21 日储罐独立账本已用 **25 / 100**；11 月 26–27 日 `v3.20` 授权账本（`v320_20261126_50`）已用 **28 / 50**（余 22 次：探针 4 次、`$ref` 修复前诊断 11 次含 9 次 502 / 2 次 400、修复后 6 次调查 **13/13 HTTP 200**）；11 月 27 日 P9 授权账本（`p9_20261127_50`）已用 **11 / 50**（余 39 次：真实 API 验收 5 次、SSE 断流复现 4 次、非流式全栈浏览器 E2E 2 次）。
 
 ## 5. P7：设备知识与 RAG 增强
 
@@ -87,7 +87,7 @@
 
 ## 7. P9：主动式工业智能（Proactive Industrial Intelligence）
 
-P9.1 与 P9.2 已完成源码、数据库迁移与隔离测试库 Fake 闭环验证（未消耗真实模型额度，尚未在浏览器与真实模型下联调）：
+P9.1 与 P9.2 已完成源码、数据库迁移、全量离线/Fake 回归、`gpt-6.2-sol` 真实模型 API 验收（3/3 通过）与全栈浏览器 E2E 审批建单闭环，详情见 [P9 真实模型与浏览器验证报告](docs/reports/P9_PROACTIVE_VALIDATION.md)：
 
 - **P9.1 主动事件识别（无模型候选事件，已实现并完成离线/隔离库验证）**：持久化 `ProactiveCandidateEvent`（来源、设备/点位/告警/规则版本、时间窗口、去重键、冷却截止与 TTL 过期），对可信新告警记录 `Pending` 候选并执行重启可恢复的去重与冷却抑制；坏值、不确定质量、时间异常、服务端溢出、陈旧样本及采样缺口/断流仅记录 `ObservedOnly` 测量链状态与候选事件，不创建 `AiRun`。
 - **P9.2 受控自动调查（最小主动式 Demo，已实现并完成隔离库 Fake 验证）**：默认关闭（逐厂 `ProactivePlantPolicy` + 全局 `Proactive:GlobalKillSwitch`），限定工厂、设备白名单与 `TrustedAlarmRaised` 事件类型；使用只读系统身份 `worker:proactive-investigator`（仅限授权设备与 `PlantReaders` 文档，拒绝目录列表与所有业务写操作）自动发起 `TriggerMode = "Proactive"` 调查；实现基于 PostgreSQL 事务锁的持久化去重、单厂/全局并发上限与每日预算，并在开关关闭、跨厂/未授权设备、分派时数据不可信、模型不可用或预算耗尽时退回 `DeferredManual`，保留人工手动调查、取消及维护工程师接手生成/确认 `ActionProposal` 建单链路；设备写入、告警确认与工单修改永不交给模型。
