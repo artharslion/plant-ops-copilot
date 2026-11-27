@@ -58,8 +58,8 @@ public sealed class ActionProposalService(PlantOpsDbContext db, IInvestigationSe
             draft
         });
 
-    private async Task<AiRun> OwnedRunAsync(Actor actor, Guid runId, CancellationToken token) =>
-        await db.AiRuns.AsNoTracking().SingleOrDefaultAsync(x => x.Id == runId && x.ActorUserId == actor.UserId, token)
+    private async Task<AiRun> AccessibleRunAsync(Actor actor, Guid runId, CancellationToken token) =>
+        await db.AiRuns.AsNoTracking().SingleOrDefaultAsync(x => x.Id == runId && (x.ActorUserId == actor.UserId || x.TriggerMode == "Proactive"), token)
         ?? throw new DirectoryException(404, "Investigation not found.");
 
     private async Task<ActionProposal> OwnedAsync(Actor actor, Guid id, CancellationToken token) =>
@@ -107,7 +107,7 @@ public sealed class ActionProposalService(PlantOpsDbContext db, IInvestigationSe
 
     private async Task<AiRun> LockContextAsync(Actor actor, ActionProposal proposal, bool maintenance, CancellationToken token)
     {
-        var run = await OwnedRunAsync(actor, proposal.AiRunId, token);
+        var run = await AccessibleRunAsync(actor, proposal.AiRunId, token);
         await LockIdentityAsync(actor.UserId, proposal.PlantId, token);
         await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM \"Plants\" WHERE \"Id\" = {proposal.PlantId} FOR SHARE", token);
         await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM \"Assets\" WHERE \"Id\" = {proposal.AssetId} FOR SHARE", token);
@@ -125,7 +125,7 @@ public sealed class ActionProposalService(PlantOpsDbContext db, IInvestigationSe
             await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM \"DocumentVersions\" WHERE \"Id\" = {item.VersionId} FOR SHARE", token);
             await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM \"DocumentChunks\" WHERE \"Id\" = {item.ChunkId} FOR SHARE", token);
         }
-        return await OwnedRunAsync(actor, run.Id, token);
+        return await AccessibleRunAsync(actor, run.Id, token);
     }
 
     private async Task<ActionProposal> LockProposalAsync(Actor actor, Guid id, CancellationToken token)
@@ -375,7 +375,7 @@ public sealed class ActionProposalService(PlantOpsDbContext db, IInvestigationSe
 
     private async Task<ActionProposalDto> CreateCoreAsync(Actor actor, Guid runId, CreateNoteProposal? input, CancellationToken cancellationToken)
     {
-        var run = await OwnedRunAsync(actor, runId, cancellationToken);
+        var run = await AccessibleRunAsync(actor, runId, cancellationToken);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await LockPlantAsync(run.PlantId, cancellationToken);
         var proposal = new ActionProposal
@@ -441,7 +441,7 @@ public sealed class ActionProposalService(PlantOpsDbContext db, IInvestigationSe
 
     public async Task<IReadOnlyList<ActionProposalDto>> ListAsync(Actor actor, Guid runId, CancellationToken cancellationToken = default)
     {
-        var run = await OwnedRunAsync(actor, runId, cancellationToken);
+        var run = await AccessibleRunAsync(actor, runId, cancellationToken);
         await AuthorizeAsync(actor, run.PlantId, run.AssetId, false, cancellationToken);
         var ids = await db.ActionProposals.AsNoTracking().Where(x => x.AiRunId == runId && x.OwnerUserId == actor.UserId)
             .OrderBy(x => x.Status == "Pending" ? 0 : 1).ThenByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)

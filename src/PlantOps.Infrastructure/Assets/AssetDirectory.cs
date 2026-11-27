@@ -1,21 +1,33 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Npgsql;
 using PlantOps.Application.Assets;
 using PlantOps.Domain.Assets;
 using PlantOps.Domain.Identity;
+using PlantOps.Domain.Proactive;
 using PlantOps.Infrastructure.Identity;
 using PlantOps.Infrastructure.Persistence;
 
 namespace PlantOps.Infrastructure.Assets;
 
-public sealed class AssetDirectory(PlantOpsDbContext db, UserManager<PlantOpsUser> users) : IAssetDirectory
+public sealed class AssetDirectory(PlantOpsDbContext db, UserManager<PlantOpsUser> users, IConfiguration? settings = null) : IAssetDirectory
 {
     private static readonly string[] ReaderRoles = ["Viewer", "Operator", "MaintenanceEngineer", "Admin"];
 
     private async Task RequireRole(Actor actor, bool write)
     {
+        if (actor.UserId == ProactiveActors.Investigator)
+        {
+            if (write)
+            {
+                throw new DirectoryException(403, "Proactive system actor is read-only.");
+            }
+
+            return;
+        }
+
         var user = await users.FindByIdAsync(actor.UserId);
         if (user is null || !user.IsEnabled)
         {
@@ -31,8 +43,25 @@ public sealed class AssetDirectory(PlantOpsDbContext db, UserManager<PlantOpsUse
 
     private IQueryable<Guid> Scope(Actor actor) => db.UserPlantAccess.Where(x => x.UserId == actor.UserId).Select(x => x.PlantId);
 
-    private async Task RequireScope(Actor actor, Guid plantId)
+    private async Task RequireScope(Actor actor, Guid plantId, string? kind = null, Guid? resourceId = null)
     {
+        if (actor.UserId == ProactiveActors.Investigator)
+        {
+            if (settings?.GetValue("Proactive:GlobalKillSwitch", false) == true)
+            {
+                throw new DirectoryException(404, "Resource not found.");
+            }
+
+            var policy = await db.ProactivePlantPolicies.AsNoTracking()
+                .SingleOrDefaultAsync(x => x.PlantId == plantId && x.Enabled);
+            if (policy == null || (kind == "assets" && resourceId.HasValue && !policy.AllowedAssetIds.Contains(resourceId.Value)))
+            {
+                throw new DirectoryException(404, "Resource not found.");
+            }
+
+            return;
+        }
+
         if (!await Scope(actor).ContainsAsync(plantId))
         {
             throw new DirectoryException(404, "Resource not found.");
@@ -42,6 +71,10 @@ public sealed class AssetDirectory(PlantOpsDbContext db, UserManager<PlantOpsUse
     public async Task<DirectoryPage> ListAsync(Actor actor, string kind, Guid? plantId, Guid? locationId, int limit, string? cursor)
     {
         await RequireRole(actor, false);
+        if (actor.UserId == ProactiveActors.Investigator)
+        {
+            throw new DirectoryException(403, "Proactive system actor cannot list directory.");
+        }
         if (limit is < 1 or > 200 || cursor?.Length > 64)
         {
             throw new DirectoryException(400, "Invalid page size or cursor.");
@@ -118,7 +151,7 @@ public sealed class AssetDirectory(PlantOpsDbContext db, UserManager<PlantOpsUse
     {
         await RequireRole(actor, false);
         var result = Map(await Load(kind, id));
-        await RequireScope(actor, result.PlantId);
+        await RequireScope(actor, result.PlantId, kind, id);
         return result;
     }
 

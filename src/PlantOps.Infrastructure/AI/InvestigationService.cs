@@ -12,6 +12,7 @@ using PlantOps.Application.Assets;
 using PlantOps.Application.Knowledge;
 using PlantOps.Application.Telemetry;
 using PlantOps.Domain.AI;
+using PlantOps.Domain.Proactive;
 using PlantOps.Infrastructure.Persistence;
 
 namespace PlantOps.Infrastructure.AI;
@@ -26,22 +27,71 @@ public sealed partial class InvestigationService(PlantOpsDbContext db, IAlarmSer
 
     private static InvestigationEvidence[] Ledger(AiRun run) => JsonSerializer.Deserialize<InvestigationEvidence[]>(run.EvidenceJson, Json) ?? [];
 
-    private async Task AuthorizeAsync(AiRun run, IReadOnlyList<InvestigationEvidence> evidence, CancellationToken cancellationToken)
+    private async Task AuthorizeExecutionAsync(AiRun run, IReadOnlyList<InvestigationEvidence> evidence, CancellationToken cancellationToken)
     {
-        var enabled = await db.Users.AsNoTracking().AnyAsync(x => x.Id == run.ActorUserId && x.IsEnabled, cancellationToken);
+        if (run.TriggerMode == "Proactive")
+        {
+            if (run.ActorUserId != ProactiveActors.Investigator || !run.ProactiveCandidateEventId.HasValue
+                || configuration.GetValue("Proactive:GlobalKillSwitch", false))
+            {
+                throw new DirectoryException(404, "Proactive investigation unavailable.");
+            }
+
+            var policy = await db.ProactivePlantPolicies.AsNoTracking()
+                .SingleOrDefaultAsync(x => x.PlantId == run.PlantId && x.Enabled, cancellationToken);
+            if (policy == null || !policy.AllowedAssetIds.Contains(run.AssetId)
+                || !policy.AllowedEventTypes.Contains(ProactiveEventTypes.TrustedAlarmRaised))
+            {
+                throw new DirectoryException(404, "Proactive policy unavailable.");
+            }
+
+            if (!await db.Assets.AsNoTracking().AnyAsync(x => x.Id == run.AssetId && x.PlantId == run.PlantId && !x.IsArchived, cancellationToken)
+                || !await db.Plants.AsNoTracking().AnyAsync(x => x.Id == run.PlantId && !x.IsArchived, cancellationToken)
+                || !await db.Alarms.AsNoTracking().AnyAsync(x => x.Id == run.AlarmId && x.AssetId == run.AssetId && x.PlantId == run.PlantId, cancellationToken))
+            {
+                throw new DirectoryException(404, "Investigation not available.");
+            }
+
+            foreach (var item in evidence.Where(x => x.Kind == "Document"))
+            {
+                if (item.VersionId == null || item.ChunkId == null)
+                {
+                    throw new DirectoryException(409, "Evidence changed.");
+                }
+
+                var current = await documents.ExpandAsync(new(run.ActorUserId, run.CorrelationId), run.AssetId,
+                    item.ResourceId, item.VersionId.Value, item.ChunkId.Value, cancellationToken);
+                if (current.Sha256 != item.Sha256)
+                {
+                    throw new DirectoryException(409, "Evidence changed.");
+                }
+            }
+
+            return;
+        }
+
+        await AuthorizeUserAsync(run.ActorUserId, run.CorrelationId, run, evidence, cancellationToken);
+    }
+
+    private async Task AuthorizeViewerAsync(Actor viewer, AiRun run, IReadOnlyList<InvestigationEvidence> evidence, CancellationToken cancellationToken) =>
+        await AuthorizeUserAsync(viewer.UserId, viewer.CorrelationId, run, evidence, cancellationToken);
+
+    private async Task AuthorizeUserAsync(string userId, string correlationId, AiRun run, IReadOnlyList<InvestigationEvidence> evidence, CancellationToken cancellationToken)
+    {
+        var enabled = await db.Users.AsNoTracking().AnyAsync(x => x.Id == userId && x.IsEnabled, cancellationToken);
         if (!enabled)
         {
             throw new DirectoryException(401, "Session unavailable.");
         }
         var roles = await (from grant in db.UserRoles
                            join role in db.Roles on grant.RoleId equals role.Id
-                           where grant.UserId == run.ActorUserId
+                           where grant.UserId == userId
                            select role.Name).ToListAsync(cancellationToken);
         if (!roles.Any(x => x is "Admin" or "MaintenanceEngineer" or "Operator" or "Viewer"))
         {
             throw new DirectoryException(403, "Role does not allow this action.");
         }
-        if (!await db.UserPlantAccess.AsNoTracking().AnyAsync(x => x.UserId == run.ActorUserId && x.PlantId == run.PlantId, cancellationToken)
+        if (!await db.UserPlantAccess.AsNoTracking().AnyAsync(x => x.UserId == userId && x.PlantId == run.PlantId, cancellationToken)
             || !await db.Assets.AsNoTracking().AnyAsync(x => x.Id == run.AssetId && x.PlantId == run.PlantId && !x.IsArchived, cancellationToken)
             || !await db.Plants.AsNoTracking().AnyAsync(x => x.Id == run.PlantId && !x.IsArchived, cancellationToken)
             || !await db.Alarms.AsNoTracking().AnyAsync(x => x.Id == run.AlarmId && x.AssetId == run.AssetId && x.PlantId == run.PlantId, cancellationToken))
@@ -54,7 +104,7 @@ public sealed partial class InvestigationService(PlantOpsDbContext db, IAlarmSer
             {
                 throw new DirectoryException(409, "Evidence changed.");
             }
-            var current = await documents.ExpandAsync(new(run.ActorUserId, run.CorrelationId), run.AssetId,
+            var current = await documents.ExpandAsync(new(userId, correlationId), run.AssetId,
                 item.ResourceId, item.VersionId.Value, item.ChunkId.Value, cancellationToken);
             if (current.Sha256 != item.Sha256)
             {
@@ -63,35 +113,38 @@ public sealed partial class InvestigationService(PlantOpsDbContext db, IAlarmSer
         }
     }
 
-    private async Task<AiRun> OwnedAsync(Actor actor, Guid id, CancellationToken cancellationToken)
+    private async Task<AiRun> AccessibleAsync(Actor actor, Guid id, CancellationToken cancellationToken)
     {
-        var run = await db.AiRuns.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id && x.ActorUserId == actor.UserId, cancellationToken)
+        var run = await db.AiRuns.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id && (x.ActorUserId == actor.UserId || x.TriggerMode == "Proactive"), cancellationToken)
             ?? throw new DirectoryException(404, "Investigation not found.");
-        await AuthorizeAsync(run, [], cancellationToken);
+        await AuthorizeViewerAsync(actor, run, [], cancellationToken);
         return run;
     }
 
-    private async Task<InvestigationRunDto> DtoAsync(AiRun run, CancellationToken cancellationToken)
+    private async Task<InvestigationRunDto> DtoAsync(Actor viewer, AiRun run, CancellationToken cancellationToken)
     {
         var evidence = Ledger(run);
         var warnings = JsonSerializer.Deserialize<string[]>(run.WarningsJson, Json) ?? [];
+        var initiatedBy = run.TriggerMode == "Proactive" ? run.ActorUserId : null;
         try
         {
-            await AuthorizeAsync(run, evidence, cancellationToken);
+            await AuthorizeViewerAsync(viewer, run, evidence, cancellationToken);
         }
         catch (DirectoryException exception) when (exception.Status is 404 or 409 && evidence.Any(x => x.Kind == "Document"))
         {
-            await AuthorizeAsync(run, [], cancellationToken);
+            await AuthorizeViewerAsync(viewer, run, [], cancellationToken);
             return new(run.Id, run.AlarmId, run.AssetId, "Invalidated", run.CreatedAt, run.StartedAt, run.CompletedAt,
                 run.Provider, run.Model, run.Simulated, "EvidenceChanged", null, [], ["资料版本或读取权限已变化，旧调查内容已隐藏，请重新调查。"],
-                run.ModelRounds, run.ToolCalls, run.InputTokens, run.OutputTokens, Language: run.Language);
+                run.ModelRounds, run.ToolCalls, run.InputTokens, run.OutputTokens, Language: run.Language,
+                TriggerMode: run.TriggerMode, ProactiveCandidateEventId: run.ProactiveCandidateEventId, InitiatedBy: initiatedBy);
         }
         JsonElement? result = run.ResultJson == null ? null : JsonDocument.Parse(run.ResultJson).RootElement.Clone();
         return new(run.Id, run.AlarmId, run.AssetId, run.Status, run.CreatedAt, run.StartedAt, run.CompletedAt,
             run.Provider, run.Model, run.Simulated, run.FailureCode, result, evidence, warnings,
             run.ModelRounds, run.ToolCalls, run.InputTokens, run.OutputTokens,
             run.RunRecordJson == null ? null : JsonSerializer.Deserialize<JsonElement>(run.RunRecordJson),
-            InvestigationAssessmentPolicy.FromEvidence(evidence), run.Language);
+            InvestigationAssessmentPolicy.FromEvidence(evidence), run.Language,
+            run.TriggerMode, run.ProactiveCandidateEventId, initiatedBy);
     }
 
     public async Task<InvestigationRunDto> CreateAsync(Actor actor, Guid alarmId, CancellationToken cancellationToken = default, string language = "zh-CN")
@@ -115,16 +168,16 @@ public sealed partial class InvestigationService(PlantOpsDbContext db, IAlarmSer
             Language = language,
             Simulated = selection.Provider == "Fake"
         };
-        await AuthorizeAsync(run, [], cancellationToken);
+        await AuthorizeViewerAsync(actor, run, [], cancellationToken);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({"ai-create:" + actor.UserId}, 0))", cancellationToken);
-        await AuthorizeAsync(run, [], cancellationToken);
-        var active = db.AiRuns.AsNoTracking().Where(x => x.ActorUserId == actor.UserId && (x.Status == "Pending" || x.Status == "Running"));
+        await AuthorizeViewerAsync(actor, run, [], cancellationToken);
+        var active = db.AiRuns.AsNoTracking().Where(x => x.ActorUserId == actor.UserId && x.TriggerMode == "Manual" && (x.Status == "Pending" || x.Status == "Running"));
         var existing = await active.SingleOrDefaultAsync(x => x.AlarmId == alarmId, cancellationToken);
         if (existing != null)
         {
             await transaction.CommitAsync(cancellationToken);
-            return await DtoAsync(existing, cancellationToken);
+            return await DtoAsync(actor, existing, cancellationToken);
         }
         if (await active.CountAsync(cancellationToken) >= 2)
         {
@@ -133,40 +186,59 @@ public sealed partial class InvestigationService(PlantOpsDbContext db, IAlarmSer
         db.AiRuns.Add(run);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return await DtoAsync(run, cancellationToken);
+        return await DtoAsync(actor, run, cancellationToken);
     }
 
     public async Task<IReadOnlyList<InvestigationRunDto>> ListAsync(Actor actor, Guid alarmId, CancellationToken cancellationToken = default)
     {
         var alarm = await alarms.GetAsync(actor, alarmId);
-        await AuthorizeAsync(new AiRun { ActorUserId = actor.UserId, AlarmId = alarmId, AssetId = alarm.AssetId, PlantId = alarm.PlantId }, [], cancellationToken);
-        var rows = await db.AiRuns.AsNoTracking().Where(x => x.ActorUserId == actor.UserId && x.AlarmId == alarmId)
+        await AuthorizeViewerAsync(actor, new AiRun { ActorUserId = actor.UserId, AlarmId = alarmId, AssetId = alarm.AssetId, PlantId = alarm.PlantId }, [], cancellationToken);
+        var rows = await db.AiRuns.AsNoTracking().Where(x => x.AlarmId == alarmId && (x.ActorUserId == actor.UserId || x.TriggerMode == "Proactive"))
             .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).Take(10).ToListAsync(cancellationToken);
         var results = new List<InvestigationRunDto>();
         foreach (var run in rows)
         {
-            results.Add(await DtoAsync(run, cancellationToken));
+            results.Add(await DtoAsync(actor, run, cancellationToken));
         }
         return results;
     }
 
     public async Task<InvestigationRunDto> GetAsync(Actor actor, Guid id, CancellationToken cancellationToken = default) =>
-        await DtoAsync(await OwnedAsync(actor, id, cancellationToken), cancellationToken);
+        await DtoAsync(actor, await AccessibleAsync(actor, id, cancellationToken), cancellationToken);
 
     public async Task<InvestigationRunDto> CancelAsync(Actor actor, Guid id, CancellationToken cancellationToken = default)
     {
-        await OwnedAsync(actor, id, cancellationToken);
-        await db.AiRuns.Where(x => x.Id == id && x.ActorUserId == actor.UserId && (x.Status == "Pending" || x.Status == "Running"))
-            .ExecuteUpdateAsync(update => update.SetProperty(x => x.Status, "Cancelled").SetProperty(x => x.CompletedAt, clock.GetUtcNow())
-                .SetProperty(x => x.ResultJson, (string?)null), cancellationToken);
+        var run = await AccessibleAsync(actor, id, cancellationToken);
+        if (run.TriggerMode == "Proactive")
+        {
+            var canMaintain = await (from grant in db.UserRoles
+                                     join role in db.Roles on grant.RoleId equals role.Id
+                                     where grant.UserId == actor.UserId && (role.Name == "Admin" || role.Name == "MaintenanceEngineer")
+                                     select role.Name).AnyAsync(cancellationToken);
+            if (!canMaintain)
+            {
+                throw new DirectoryException(403, "Maintenance role required to cancel a proactive investigation.");
+            }
+
+            await db.AiRuns.Where(x => x.Id == id && x.TriggerMode == "Proactive" && (x.Status == "Pending" || x.Status == "Running"))
+                .ExecuteUpdateAsync(update => update.SetProperty(x => x.Status, "Cancelled").SetProperty(x => x.CompletedAt, clock.GetUtcNow())
+                    .SetProperty(x => x.ResultJson, (string?)null), cancellationToken);
+        }
+        else
+        {
+            await db.AiRuns.Where(x => x.Id == id && x.ActorUserId == actor.UserId && (x.Status == "Pending" || x.Status == "Running"))
+                .ExecuteUpdateAsync(update => update.SetProperty(x => x.Status, "Cancelled").SetProperty(x => x.CompletedAt, clock.GetUtcNow())
+                    .SetProperty(x => x.ResultJson, (string?)null), cancellationToken);
+        }
+
         return await GetAsync(actor, id, cancellationToken);
     }
 
     public async Task<InvestigationEvidence> ExpandAsync(Actor actor, Guid id, string evidenceId, CancellationToken cancellationToken = default)
     {
-        var run = await OwnedAsync(actor, id, cancellationToken);
+        var run = await AccessibleAsync(actor, id, cancellationToken);
         var evidence = Ledger(run);
-        await AuthorizeAsync(run, evidence, cancellationToken);
+        await AuthorizeViewerAsync(actor, run, evidence, cancellationToken);
         var item = evidence.SingleOrDefault(x => x.Id == evidenceId) ?? throw new DirectoryException(404, "Evidence not found.");
         if (item.Kind == "Document")
         {
@@ -277,7 +349,7 @@ public sealed partial class InvestigationService(PlantOpsDbContext db, IAlarmSer
             runConfiguration.Select(run.Provider, run.Model);
             async Task Authorize(CancellationToken token)
             {
-                await AuthorizeAsync(run, ledger, token);
+                await AuthorizeExecutionAsync(run, ledger, token);
                 if (!await db.AiRuns.AsNoTracking().AnyAsync(x => x.Id == run.Id && x.Status == "Running" && x.LeaseId == run.LeaseId, token))
                 {
                     throw new OperationCanceledException(token);
@@ -770,6 +842,16 @@ public sealed partial class InvestigationService(PlantOpsDbContext db, IAlarmSer
             .ExecuteUpdateAsync(update => update.SetProperty(x => x.Status, status).SetProperty(x => x.FailureCode, failure)
                 .SetProperty(x => x.ResultJson, result).SetProperty(x => x.Model, run.Model).SetProperty(x => x.Simulated, run.Simulated)
                 .SetProperty(x => x.CompletedAt, clock.GetUtcNow()), CancellationToken.None);
+        if (run.TriggerMode == "Proactive" && run.ProactiveCandidateEventId is { } candidateId
+            && status == "Failed" && failure is "Unavailable" or "NotConfigured" or "InvalidConfiguration" or "Timeout")
+        {
+            await db.ProactiveCandidateEvents
+                .Where(x => x.Id == candidateId && x.AiRunId == run.Id && x.Status == ProactiveCandidateStatuses.Dispatched)
+                .ExecuteUpdateAsync(update => update
+                    .SetProperty(x => x.Status, ProactiveCandidateStatuses.DeferredManual)
+                    .SetProperty(x => x.DecisionReason, "ModelUnavailable:" + failure)
+                    .SetProperty(x => x.Version, x => x.Version + 1), CancellationToken.None);
+        }
         logger?.LogInformation("Investigation finished: runId={RunId}; status={Status}; failure={Failure}; rounds={Rounds}; tools={Tools}; evidence={EvidenceCount}",
             run.Id, status, failure, budget.ModelRounds, budget.ToolCalls, ledger.Count);
         return true;

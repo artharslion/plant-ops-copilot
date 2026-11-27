@@ -29,7 +29,8 @@ public sealed record InvestigationRunDto(Guid Id, Guid AlarmId, Guid AssetId, st
     DateTimeOffset? StartedAt, DateTimeOffset? CompletedAt, string Provider, string Model, bool Simulated,
     string? FailureCode, JsonElement? Result, IReadOnlyList<InvestigationEvidence> Evidence, IReadOnlyList<string> Warnings,
     int ModelRounds, int ToolCalls, int InputTokens, int OutputTokens, JsonElement? RunRecord = null,
-    InvestigationAssessment? Assessment = null, string Language = "zh-CN");
+    InvestigationAssessment? Assessment = null, string Language = "zh-CN",
+    string TriggerMode = "Manual", Guid? ProactiveCandidateEventId = null, string? InitiatedBy = null);
 
 public interface IInvestigationService
 {

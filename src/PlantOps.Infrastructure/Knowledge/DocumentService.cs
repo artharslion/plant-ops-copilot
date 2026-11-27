@@ -3,16 +3,18 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using PlantOps.Application.Assets;
 using PlantOps.Application.Knowledge;
 using PlantOps.Domain.Identity;
 using PlantOps.Domain.Knowledge;
+using PlantOps.Domain.Proactive;
 using PlantOps.Infrastructure.Identity;
 using PlantOps.Infrastructure.Persistence;
 
 namespace PlantOps.Infrastructure.Knowledge;
 
-public sealed partial class DocumentService(PlantOpsDbContext db, IAssetDirectory directory, UserManager<PlantOpsUser> users, IDocumentFileStore files, TimeProvider clock) : IDocumentService, IDocumentEvidenceService
+public sealed partial class DocumentService(PlantOpsDbContext db, IAssetDirectory directory, UserManager<PlantOpsUser> users, IDocumentFileStore files, TimeProvider clock, IConfiguration? settings = null) : IDocumentService, IDocumentEvidenceService
 {
     private async Task<IList<string>> Roles(Actor actor, bool write = false, CancellationToken cancellationToken = default)
     {

@@ -34,6 +34,7 @@
 | P5 最小链路 | 受控多点 OPC UA、普通 Worker 入库、P-101 三点及储罐 `m` / `m3/h` 映射、有限停服与数据库暂停恢复；含 `deploy/Test-TankInvestigation.ps1` 复验入口。 | [集成边界](docs/OPCUA_INTEGRATION.md) · [三点协议验证](docs/reports/INDUSTRIALSIM_RUNTIME_VALIDATION.md) · [储罐映射测试](tests/PlantOps.Tests/OpcUaMetadataTests.cs) |
 | P6 证据与 v3.20 输出 | 逐点可信度、当前/事件/恢复窗口、原始升温与**末段连续相等样本区间**派生事实、按需只读工具、聚焦引用约束（`findings` 与引用列表 ≤ 12 项）、Draft-07 `$ref` 无同级关键字校验、受控重试、冻结证据与引用核查；Host 注册 `InvestigationEngine`。 | [v3 契约](docs/INVESTIGATION_RESPONSE_V3.md) · [证据质量](docs/AI_INVESTIGATION_QUALITY.md) · [引擎实现](src/PlantOps.AI/InvestigationEngine.cs) · [引擎测试](tests/PlantOps.Tests/InvestigationAdviceTests.cs) |
 | P8 已有增量 | 运行版本/hash、用量来源、外部请求额度账本、逐轮工具供应与模型选择元数据（缺失保持未知）、离线汇总与可见仿真夹具回放。 | [调查诊断](docs/INVESTIGATION_DIAGNOSTICS.md) · [可见仿真记录](docs/INVESTIGATION_VISIBLE_FIXTURES.md) |
+| P9.1 / P9.2 主动式调查基线 | 无模型候选事件持久化（可信告警与坏值/断流观测分离、去重键/冷却/TTL 持久化）与受控自动只读调查（默认关闭、策略白名单、只读系统身份 `worker:proactive-investigator`、并发与每日预算闸门、退回人工与工程师接手建单）；已有离线单测、隔离库 Fake 集成测试与前端构建/单测验证（未跑真实模型与浏览器 E2E）。 | [候选与策略契约](src/PlantOps.Application/Proactive/ProactiveContracts.cs) · [候选与分派实现](src/PlantOps.Infrastructure/Proactive/ProactiveInvestigationService.cs) · [P9 测试](tests/PlantOps.Tests/ProactiveInvestigationTests.cs) |
 
 `LegacyInvestigationEngine` 仅保留历史结果展示与回放兼容，不注册为生产调查服务。
 
@@ -84,12 +85,12 @@
 
 完整评分、回放与保留标准见 [P8 基线](docs/archive/ROADMAP_20261029.md#6-p8ai-调查评估与可观测性)。
 
-## 7. P9：主动式工业智能（Proactive Industrial Intelligence，后续规划）
+## 7. P9：主动式工业智能（Proactive Industrial Intelligence）
 
-P9 尚未实现，当前确定性阈值告警后仍由人工手动发起 AiRun。MVP 第 1 项闭环、第 2 项作品集对比基线与关键可靠性收口后，按下列阶段推进：
+P9.1 与 P9.2 已完成源码、数据库迁移与隔离测试库 Fake 闭环验证（未消耗真实模型额度，尚未在浏览器与真实模型下联调）：
 
-- **P9.1 主动事件识别（先做无模型候选事件）**：覆盖一类可信新告警，离线保存来源、对象、窗口、规则版本与去重键，检查重复投递、重启、冷却与过期；坏值或断流仅记测量链状态与候选事件，不启动 AiRun。
-- **P9.2 受控自动调查（优先最小主动式 Demo）**：在 P9.1 后开放；默认关闭，限定工厂、设备与事件类型，明确系统发起身份、读取范围与人工接手审批归属。实现持久化去重、并发控制与每日／每厂预算；预算耗尽、数据不可信或模型不可用时退回人工调查。以开关关闭、重复事件、跨厂、坏值／断流、重启与预算耗尽为反例；设备写入、告警确认与工单修改永不交给模型。
+- **P9.1 主动事件识别（无模型候选事件，已实现并完成离线/隔离库验证）**：持久化 `ProactiveCandidateEvent`（来源、设备/点位/告警/规则版本、时间窗口、去重键、冷却截止与 TTL 过期），对可信新告警记录 `Pending` 候选并执行重启可恢复的去重与冷却抑制；坏值、不确定质量、时间异常、服务端溢出、陈旧样本及采样缺口/断流仅记录 `ObservedOnly` 测量链状态与候选事件，不创建 `AiRun`。
+- **P9.2 受控自动调查（最小主动式 Demo，已实现并完成隔离库 Fake 验证）**：默认关闭（逐厂 `ProactivePlantPolicy` + 全局 `Proactive:GlobalKillSwitch`），限定工厂、设备白名单与 `TrustedAlarmRaised` 事件类型；使用只读系统身份 `worker:proactive-investigator`（仅限授权设备与 `PlantReaders` 文档，拒绝目录列表与所有业务写操作）自动发起 `TriggerMode = "Proactive"` 调查；实现基于 PostgreSQL 事务锁的持久化去重、单厂/全局并发上限与每日预算，并在开关关闭、跨厂/未授权设备、分派时数据不可信、模型不可用或预算耗尽时退回 `DeferredManual`，保留人工手动调查、取消及维护工程师接手生成/确认 `ActionProposal` 建单链路；设备写入、告警确认与工单修改永不交给模型。
 - **P9.3 趋势与跨事件风险发现（P9.2 后增量）**：有足够独立样本后再评估趋势预警、重复告警或跨测点关联，保持既有阈值告警语义独立。
 - **P9.4 人工反馈与持续改进**：复用现有工单处理结果，后续再将采纳、误报或证据不足反馈关联到候选事件与建议版本；当前不另建反馈平台、训练管线、事件总线或 Multi-Agent。
 

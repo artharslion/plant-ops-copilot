@@ -33,7 +33,10 @@ public sealed class ProactiveCandidateService(
         if (status != null && status is not (ProactiveCandidateStatuses.Pending
             or ProactiveCandidateStatuses.SuppressedCooldown
             or ProactiveCandidateStatuses.ObservedOnly
-            or ProactiveCandidateStatuses.Expired))
+            or ProactiveCandidateStatuses.Expired
+            or ProactiveCandidateStatuses.Dispatched
+            or ProactiveCandidateStatuses.DeferredManual
+            or ProactiveCandidateStatuses.SuppressedDuplicate))
         {
             throw new DirectoryException(400, "Invalid candidate status.");
         }
@@ -116,6 +119,8 @@ public sealed class ProactiveCandidateService(
             x.LastSeenAt,
             x.SummaryJson,
             x.CorrelationId,
-            x.Version)).ToArray();
+            x.Version,
+            x.AiRunId,
+            x.DispatchedAt)).ToArray();
     }
 }

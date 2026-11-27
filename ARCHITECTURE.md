@@ -49,7 +49,7 @@ Domain 不依赖 EF Core、OPC UA 或模型 SDK。Application 定义端口，各
 
 ## 调查与人工动作
 
-用户在告警详情提交调查，Worker 从 PostgreSQL 领取带租约的 AiRun。过期的运行记为失败，模型不可用时仍可采集、处理告警和手工建单。单 Worker 足以展示这条路径，也限定了本轮验证的并发与故障范围。 [队列处理](src/PlantOps.Worker/InvestigationWorker.cs) · [领取、取证与保存](src/PlantOps.Infrastructure/AI/InvestigationService.cs)
+用户在告警详情提交调查，或在管理员启用逐厂 `ProactivePlantPolicy` 且满足去重、冷却、当前测量链可信、并发及每日预算闸门后，由 Worker 从候选事件分派 `TriggerMode = Proactive` 的只读 `AiRun`（系统身份 `worker:proactive-investigator`，仅限授权设备与 `PlantReaders` 资料）。Worker 从 PostgreSQL 领取带租约的 `AiRun`；过期的运行记为失败，模型或主动策略不可用时退回人工调查，仍可采集、处理告警和手工建单。单 Worker 足以展示这条路径，也限定了本轮验证的并发与故障范围。 [队列处理](src/PlantOps.Worker/InvestigationWorker.cs) · [领取、取证与保存](src/PlantOps.Infrastructure/AI/InvestigationService.cs) · [候选与策略分派](src/PlantOps.Infrastructure/Proactive/ProactiveInvestigationService.cs)
 
 | 谁做决定 | 实际权限和可观察结果 |
 | --- | --- |

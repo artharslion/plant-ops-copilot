@@ -171,9 +171,11 @@ AlarmEvent：`Id, AlarmId, EventType (Raised/Acknowledged/Recovered), OccurredAt
 | DataSource | Id、PlantId、Name、Kind (Simulation/OpcUa)、ConnectionParameters、Enabled、Version。OPC UA 的配置保存 EndpointReference 与 PublishingIntervalMs，受控回环启用要求见 [OPC UA 集成](OPCUA_INTEGRATION.md) |
 | IngestionGap | Id、PointId、DataSourceId?、From、To?、Reason、DetectedAt、RecoveredAt?、DroppedCount?、IsPossible；未知数量为 null，缺口不等同实际每个样本都已丢失 |
 | DocumentChunk | Id、DocumentId、VersionId、Ordinal、Section、StartLine、EndLine、Text、Sha256、ParserVersion |
-| AiRun | 保存工厂、设备、告警、发起者、调查语言、Provider/Model、执行状态、冻结证据和结果。`RunRecordJson` 保留新运行的版本指纹、用量及诊断 |
-| ActionProposal | `AiRunId` 指向成功的调查。保存所有者、动作类型、工厂、设备、告警、正文与哈希、依赖资源版本和截止时间。执行后保存结果实体 ID、执行时间、幂等键和审批请求关联号 |
-| AuditLog | `ActorUserId` 标识操作者，规则触发告警时记为 `worker:alarm-engine`。`PlantId`、`ResourceType` 和 `ResourceId` 定位资源，另存动作、变更前后内容、时间和请求关联号 |
+| AiRun | 保存工厂、设备、告警、发起者、`TriggerMode`（Manual/Proactive）、关联候选事件 ID、调查语言、Provider/Model、执行状态、冻结证据和结果。`RunRecordJson` 保留新运行的版本指纹、用量及诊断 |
+| ActionProposal | `AiRunId` 指向成功的调查。保存所有者（主动调查亦须由具备维护权限的人工工程师接手确认）、动作类型、工厂、设备、告警、正文与哈希、依赖资源版本和截止时间。执行后保存结果实体 ID、执行时间、幂等键和审批请求关联号 |
+| ProactiveCandidateEvent | 无模型候选事件，保存工厂、设备、测点、可选告警/规则版本、事件类型、测量链状态、时间窗、唯一去重键 `(PlantId, DeduplicationKey)`、冷却/过期时间及 `Dispatched`/`DeferredManual`/`ObservedOnly` 判定原因；坏值/断流仅作 `ObservedOnly`，不生成 `AiRun` |
+| ProactivePlantPolicy | 逐厂主动只读调查策略（默认关闭），保存启用开关、同厂设备白名单、允许事件类型（仅 `TrustedAlarmRaised`）、冷却/TTL、每日预算、并发上限与 `Version` |
+| AuditLog | `ActorUserId` 标识操作者，规则触发告警时记为 `worker:alarm-engine`，主动只读调查分派记为 `worker:proactive-investigator`。`PlantId`、`ResourceType` 和 `ResourceId` 定位资源，另存动作、变更前后内容、时间和请求关联号 |
 
 同点位最多一个 Enabled 的主映射；SourceMapping 与 DataSource/Point 必须同厂。Simulation Source 与 OPC UA Source 均保留，可在不同点位同时运行，两者共用入库与告警规则。同点位改来源必须显式停用旧映射、排空/隔离旧队列、启用新映射并中断规则待判计时，保留来源切换记录及可能缺口；不自动回退到模拟源，不混合两种源的读数。
 

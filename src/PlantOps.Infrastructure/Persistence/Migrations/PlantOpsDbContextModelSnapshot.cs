@@ -330,6 +330,9 @@ namespace PlantOps.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("PlantId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("ProactiveCandidateEventId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("PromptVersion")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -360,6 +363,13 @@ namespace PlantOps.Infrastructure.Persistence.Migrations
                     b.Property<int>("ToolCalls")
                         .HasColumnType("integer");
 
+                    b.Property<string>("TriggerMode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("Manual");
+
                     b.Property<string>("WarningsJson")
                         .IsRequired()
                         .HasColumnType("text");
@@ -368,15 +378,23 @@ namespace PlantOps.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("AlarmId");
 
+                    b.HasIndex("ProactiveCandidateEventId")
+                        .IsUnique()
+                        .HasFilter("\"ProactiveCandidateEventId\" IS NOT NULL");
+
                     b.HasIndex("PlantId", "AssetId");
 
                     b.HasIndex("Status", "CreatedAt");
 
                     b.HasIndex("ActorUserId", "AlarmId", "CreatedAt");
 
+                    b.HasIndex("PlantId", "TriggerMode", "CreatedAt");
+
+                    b.HasIndex("PlantId", "TriggerMode", "Status");
+
                     b.ToTable("AiRuns", null, t =>
                         {
-                            t.HasCheckConstraint("CK_AiRun_Status", "\"Status\" IN ('Pending','Running','Succeeded','Failed','Cancelled') AND \"Attempts\" BETWEEN 0 AND 2");
+                            t.HasCheckConstraint("CK_AiRun_Status", "\"Status\" IN ('Pending','Running','Succeeded','Failed','Cancelled') AND \"Attempts\" BETWEEN 0 AND 2 AND \"TriggerMode\" IN ('Manual','Proactive') AND ((\"TriggerMode\" = 'Manual' AND \"ProactiveCandidateEventId\" IS NULL) OR (\"TriggerMode\" = 'Proactive' AND \"ProactiveCandidateEventId\" IS NOT NULL))");
                         });
                 });
 
@@ -1223,6 +1241,9 @@ namespace PlantOps.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("AiRunId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid?>("AlarmId")
                         .HasColumnType("uuid");
 
@@ -1250,6 +1271,9 @@ namespace PlantOps.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(200)");
 
                     b.Property<DateTimeOffset>("DetectedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("DispatchedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<int>("DuplicateDeliveryCount")
@@ -1315,6 +1339,10 @@ namespace PlantOps.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AiRunId")
+                        .IsUnique()
+                        .HasFilter("\"AiRunId\" IS NOT NULL");
+
                     b.HasIndex("AlarmId");
 
                     b.HasIndex("DataSourceId");
@@ -1335,7 +1363,59 @@ namespace PlantOps.Infrastructure.Persistence.Migrations
 
                     b.ToTable("ProactiveCandidateEvents", null, t =>
                         {
-                            t.HasCheckConstraint("CK_ProactiveCandidateEvent", "\"EventType\" IN ('TrustedAlarmRaised','MeasurementChainUntrusted','MeasurementChainDisconnected') AND \"Status\" IN ('Pending','SuppressedCooldown','ObservedOnly','Expired') AND \"DuplicateDeliveryCount\" >= 0 AND \"Version\" > 0 AND \"WindowTo\" >= \"WindowFrom\" AND \"ExpiresAt\" > \"DetectedAt\" AND ((\"EventType\" = 'TrustedAlarmRaised' AND \"AlarmId\" IS NOT NULL AND \"RuleId\" IS NOT NULL AND \"RuleVersion\" IS NOT NULL) OR (\"EventType\" <> 'TrustedAlarmRaised' AND \"Status\" = 'ObservedOnly'))");
+                            t.HasCheckConstraint("CK_ProactiveCandidateEvent", "\"EventType\" IN ('TrustedAlarmRaised','MeasurementChainUntrusted','MeasurementChainDisconnected') AND \"Status\" IN ('Pending','SuppressedCooldown','ObservedOnly','Expired','Dispatched','DeferredManual','SuppressedDuplicate') AND \"DuplicateDeliveryCount\" >= 0 AND \"Version\" > 0 AND \"WindowTo\" >= \"WindowFrom\" AND \"ExpiresAt\" > \"DetectedAt\" AND ((\"EventType\" = 'TrustedAlarmRaised' AND \"AlarmId\" IS NOT NULL AND \"RuleId\" IS NOT NULL AND \"RuleVersion\" IS NOT NULL) OR (\"EventType\" <> 'TrustedAlarmRaised' AND \"Status\" = 'ObservedOnly' AND \"AiRunId\" IS NULL))");
+                        });
+                });
+
+            modelBuilder.Entity("PlantOps.Domain.Proactive.ProactivePlantPolicy", b =>
+                {
+                    b.Property<Guid>("PlantId")
+                        .HasColumnType("uuid");
+
+                    b.PrimitiveCollection<Guid[]>("AllowedAssetIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]");
+
+                    b.PrimitiveCollection<string[]>("AllowedEventTypes")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<int>("CandidateTtlSeconds")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("CooldownSeconds")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("DailyBudget")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Language")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<int>("MaxConcurrentRuns")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("PlantId");
+
+                    b.ToTable("ProactivePlantPolicies", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ProactivePlantPolicy", "\"CooldownSeconds\" BETWEEN 30 AND 86400 AND \"CandidateTtlSeconds\" BETWEEN 60 AND 86400 AND \"DailyBudget\" BETWEEN 1 AND 100 AND \"MaxConcurrentRuns\" BETWEEN 1 AND 5 AND \"Language\" IN ('zh-CN','en') AND \"Version\" > 0");
                         });
                 });
 
@@ -2010,6 +2090,11 @@ namespace PlantOps.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("PlantOps.Domain.Proactive.ProactiveCandidateEvent", null)
+                        .WithMany()
+                        .HasForeignKey("ProactiveCandidateEventId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("PlantOps.Domain.Assets.Asset", null)
                         .WithMany()
                         .HasForeignKey("PlantId", "AssetId")
@@ -2175,6 +2260,11 @@ namespace PlantOps.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("PlantOps.Domain.Proactive.ProactiveCandidateEvent", b =>
                 {
+                    b.HasOne("PlantOps.Domain.AI.AiRun", null)
+                        .WithMany()
+                        .HasForeignKey("AiRunId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("PlantOps.Domain.Alarms.Alarm", null)
                         .WithMany()
                         .HasForeignKey("AlarmId")
@@ -2207,6 +2297,15 @@ namespace PlantOps.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("PlantId", "AssetId", "PointId")
                         .HasPrincipalKey("PlantId", "AssetId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PlantOps.Domain.Proactive.ProactivePlantPolicy", b =>
+                {
+                    b.HasOne("PlantOps.Domain.Assets.Plant", null)
+                        .WithMany()
+                        .HasForeignKey("PlantId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

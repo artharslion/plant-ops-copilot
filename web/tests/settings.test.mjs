@@ -13,12 +13,13 @@ await fs.writeFile(
   `
 export const request = (...args) => globalThis.settingsHarness.request(...args)
 export const useSession = () => ({ user: { roles: globalThis.settingsHarness.roles } })
+export default { render: () => null }
 `,
 )
 const source = await fs.readFile(new URL('../src/pages/SettingsPage.vue', import.meta.url), 'utf8')
 const { descriptor } = parse(source)
 const script = compileScript(descriptor, { id: 'settings' }).content.replace(
-  /from ['"]\.\.\/(api|stores\/session)['"]/g,
+  /from ['"]\.\.\/(api|stores\/session|components\/ProactiveSettingsPanel\.vue)['"]/g,
   "from './settings-mocks.mjs'",
 )
 const output = withI18n(

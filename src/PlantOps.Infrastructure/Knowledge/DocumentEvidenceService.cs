@@ -1,9 +1,11 @@
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using PlantOps.Application.Assets;
 using PlantOps.Application.Knowledge;
 using PlantOps.Domain.Knowledge;
+using PlantOps.Domain.Proactive;
 
 namespace PlantOps.Infrastructure.Knowledge;
 
@@ -33,6 +35,28 @@ public sealed partial class DocumentService
     private async Task<string[]> EvidenceRolesAsync(Actor actor, Guid assetId, Guid plantId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        if (actor.UserId == ProactiveActors.Investigator)
+        {
+            if (settings?.GetValue("Proactive:GlobalKillSwitch", false) == true)
+            {
+                throw new DirectoryException(404, "Resource not found.");
+            }
+
+            if (!await db.Assets.AsNoTracking().AnyAsync(x => x.Id == assetId && x.PlantId == plantId && !x.IsArchived, cancellationToken))
+            {
+                throw new DirectoryException(404, "Resource not found.");
+            }
+
+            var policy = await db.ProactivePlantPolicies.AsNoTracking()
+                .SingleOrDefaultAsync(x => x.PlantId == plantId && x.Enabled, cancellationToken);
+            if (policy == null || !policy.AllowedAssetIds.Contains(assetId))
+            {
+                throw new DirectoryException(404, "Resource not found.");
+            }
+
+            return Array.Empty<string>();
+        }
+
         var roles = (await Roles(actor, cancellationToken: cancellationToken)).ToArray();
         if (!roles.Intersect(new[] { "Viewer", "Operator", "MaintenanceEngineer", "Admin" }).Any())
         {

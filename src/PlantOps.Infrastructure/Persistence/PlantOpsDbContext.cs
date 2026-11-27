@@ -73,6 +73,8 @@ public sealed class PlantOpsDbContext(DbContextOptions<PlantOpsDbContext> option
 
     public DbSet<ProactiveCandidateEvent> ProactiveCandidateEvents => Set<ProactiveCandidateEvent>();
 
+    public DbSet<ProactivePlantPolicy> ProactivePlantPolicies => Set<ProactivePlantPolicy>();
+
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         ChangeTracker.DetectChanges();

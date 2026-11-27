@@ -991,4 +991,47 @@ export default {
   刷新设置: 'Refresh settings',
   重新读取: 'Reload',
   '无法获取当前用户。': 'Cannot load current user.',
+  系统主动调查: 'System proactive investigation',
+  '由系统在授权范围内自动发起的只读调查；工单草稿与业务变更仍由具备维护权限的工程师核对并确认执行。':
+    'Read-only investigation automatically initiated by the system within authorized bounds; work-order drafts and business mutations still require review and approval by a maintenance engineer.',
+  '主动调查策略读取失败。': 'Failed to load proactive investigation policy.',
+  '主动调查策略已保存。': 'Proactive investigation policy saved.',
+  '主动调查策略保存失败，请刷新核对。':
+    'Failed to save proactive investigation policy. Refresh to verify.',
+  主动只读调查策略: 'Proactive read-only investigation policy',
+  '默认关闭。仅当所选工厂、设备与可信阈值告警满足去重、冷却与每日预算闸门时，系统才以只读身份自动发起调查；建单、确认告警与设备写入仍必须由人工确认。':
+    'Disabled by default. Only when the selected plant, asset, and trusted threshold alarm pass deduplication, cooldown, and daily budget gates will the system start a read-only investigation automatically; work orders, alarm acknowledgments, and asset writes still require human confirmation.',
+  '服务端已启用主动调查全局停用开关，当前不会自动发起任何新调查。':
+    'The server global kill switch for proactive investigations is active; no automatic investigations will start.',
+  目标工厂: 'Target plant',
+  已启用: 'Enabled',
+  未启用: 'Disabled',
+  '今日已用 {0}/{1} 次（剩余 {2} 次）· 当前运行中 {3} 个':
+    'Used {0}/{1} today ({2} remaining) · {3} active',
+  允许本工厂对选定设备的可信告警自动发起只读调查:
+    'Allow automatic read-only investigations for trusted alarms on selected assets in this plant',
+  允许自动调查的设备: 'Allowed assets for automatic investigation',
+  选择设备: 'Select assets',
+  '触发事件类型范围：仅限可信阈值告警；坏值与断流仅记录测量链状态。':
+    'Trigger scope: trusted threshold alarms only; bad values and disconnections record measurement-chain state only.',
+  '每日自动调查预算（1–100）': 'Daily automatic investigation budget (1–100)',
+  '单厂并发上限（1–5）': 'Per-plant concurrency limit (1–5)',
+  '同测点规则冷却秒数（30–86400）': 'Per-point rule cooldown seconds (30–86400)',
+  '候选事件有效期秒数（60–86400）': 'Candidate TTL seconds (60–86400)',
+  自动调查语言: 'Automatic investigation language',
+  简体中文: 'Simplified Chinese',
+  保存主动调查策略: 'Save proactive policy',
+  刷新策略与候选事件: 'Refresh policy & candidates',
+  近期主动候选事件: 'Recent proactive candidate events',
+  '当前工厂暂无候选事件记录。': 'No proactive candidate events recorded for this plant yet.',
+  事件类型: 'Event type',
+  判定原因: 'Decision reason',
+  重复投递: 'Duplicates',
+  检测时间: 'Detected at',
+  待分派: 'Pending',
+  冷却抑制: 'Cooldown suppressed',
+  仅观测不建单: 'Observed only',
+  已发起调查: 'Dispatched',
+  退回人工: 'Deferred to manual',
+  重复抑制: 'Duplicate suppressed',
 } as const

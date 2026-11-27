@@ -3,6 +3,7 @@ import { messageRef, t } from '../i18n'
 import { onMounted, ref } from 'vue'
 import { request } from '../api'
 import { useSession } from '../stores/session'
+import ProactiveSettingsPanel from '../components/ProactiveSettingsPanel.vue'
 
 interface AiSettings {
   provider: 'Fake' | 'OpenAiCompatible'
@@ -134,6 +135,7 @@ onMounted(() => {
       <el-button v-else :disabled="loading" @click="load">{{ t('重新读取') }}</el-button>
     </template>
   </section>
+  <ProactiveSettingsPanel v-if="session.user?.roles.includes('Admin')" />
 </template>
 
 <style scoped>

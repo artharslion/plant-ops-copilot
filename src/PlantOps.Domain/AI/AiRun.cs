@@ -21,6 +21,13 @@ public sealed class AiRun
 
     public string ActorUserId { get; set; } = "";
 
+    public string TriggerMode { get; set; } = "Manual";
+
+    public Guid? ProactiveCandidateEventId
+    {
+        get; set;
+    }
+
     public string CorrelationId { get; set; } = "";
 
     public string Status { get; set; } = "Pending";

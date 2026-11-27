@@ -33,8 +33,10 @@ public sealed class ProactiveCandidateRecorder(PlantOpsDbContext db, TimeProvide
         CancellationToken ct)
     {
         var now = clock.GetUtcNow();
-        var cooldownSeconds = GetCooldownSeconds();
-        var ttlSeconds = GetCandidateTtlSeconds();
+        var policy = await db.ProactivePlantPolicies.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.PlantId == alarm.PlantId, ct);
+        var cooldownSeconds = policy?.CooldownSeconds ?? GetCooldownSeconds();
+        var ttlSeconds = policy?.CandidateTtlSeconds ?? GetCandidateTtlSeconds();
         var chainState = "Trusted";
         var status = ProactiveCandidateStatuses.Pending;
         var decisionReason = "TrustedThresholdAlarm";
@@ -81,7 +83,7 @@ public sealed class ProactiveCandidateRecorder(PlantOpsDbContext db, TimeProvide
                     && x.PointId == alarm.PointId
                     && x.RuleId == rule.Id
                     && x.EventType == ProactiveEventTypes.TrustedAlarmRaised
-                    && x.Status == ProactiveCandidateStatuses.Pending
+                    && (x.Status == ProactiveCandidateStatuses.Pending || x.Status == ProactiveCandidateStatuses.Dispatched)
                     && x.CooldownUntil > now)
                 .OrderByDescending(x => x.CooldownUntil)
                 .FirstOrDefault()
@@ -90,7 +92,7 @@ public sealed class ProactiveCandidateRecorder(PlantOpsDbContext db, TimeProvide
                         && x.PointId == alarm.PointId
                         && x.RuleId == rule.Id
                         && x.EventType == ProactiveEventTypes.TrustedAlarmRaised
-                        && x.Status == ProactiveCandidateStatuses.Pending
+                        && (x.Status == ProactiveCandidateStatuses.Pending || x.Status == ProactiveCandidateStatuses.Dispatched)
                         && x.CooldownUntil > now)
                     .OrderByDescending(x => x.CooldownUntil)
                     .FirstOrDefaultAsync(ct);

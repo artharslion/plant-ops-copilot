@@ -18,6 +18,9 @@ public static class ProactiveCandidateStatuses
     public const string SuppressedCooldown = "SuppressedCooldown";
     public const string ObservedOnly = "ObservedOnly";
     public const string Expired = "Expired";
+    public const string Dispatched = "Dispatched";
+    public const string DeferredManual = "DeferredManual";
+    public const string SuppressedDuplicate = "SuppressedDuplicate";
 }
 
 public sealed class ProactiveCandidateEvent
@@ -123,5 +126,54 @@ public sealed class ProactiveCandidateEvent
 
     public string CorrelationId { get; set; } = "";
 
+    public Guid? AiRunId
+    {
+        get; set;
+    }
+
+    public DateTimeOffset? DispatchedAt
+    {
+        get; set;
+    }
+
     public long Version { get; set; } = 1;
+}
+
+public sealed class ProactivePlantPolicy
+{
+    public Guid PlantId
+    {
+        get; set;
+    }
+
+    public bool Enabled
+    {
+        get; set;
+    }
+
+    public Guid[] AllowedAssetIds { get; set; } = [];
+
+    public string[] AllowedEventTypes { get; set; } = [ProactiveEventTypes.TrustedAlarmRaised];
+
+    public int CooldownSeconds { get; set; } = 300;
+
+    public int CandidateTtlSeconds { get; set; } = 900;
+
+    public int DailyBudget { get; set; } = 5;
+
+    public int MaxConcurrentRuns { get; set; } = 1;
+
+    public string Language { get; set; } = "zh-CN";
+
+    public long Version { get; set; } = 1;
+
+    public DateTimeOffset UpdatedAt
+    {
+        get; set;
+    }
+
+    public string? UpdatedByUserId
+    {
+        get; set;
+    }
 }

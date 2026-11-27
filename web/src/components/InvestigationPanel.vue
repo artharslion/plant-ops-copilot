@@ -96,6 +96,9 @@ type Answer = {
 }
 type Run = {
   language?: 'zh-CN' | 'en'
+  triggerMode?: 'Manual' | 'Proactive'
+  proactiveCandidateEventId?: string | null
+  initiatedBy?: string | null
   id: string
   assetId: string
   status: string
@@ -303,6 +306,13 @@ const usageNote = computed(() => {
 const active = computed(
   () => selected.value && ['Pending', 'Running'].includes(selected.value.status),
 )
+const canCancel = computed(
+  () =>
+    active.value &&
+    (selected.value?.triggerMode !== 'Proactive' ||
+      (session.user?.roles.some((role) => ['Admin', 'MaintenanceEngineer'].includes(role)) ??
+        false)),
+)
 const hasActiveRun = computed(() =>
   runs.value.some((run) => run.status === 'Pending' || run.status === 'Running'),
 )
@@ -478,7 +488,7 @@ onUnmounted(() => {
         <el-button :disabled="!canStart" @click="start" type="primary">
           {{ hasActiveRun ? t('正在调查…') : t('开始只读调查') }}
         </el-button>
-        <el-button v-if="active" :disabled="busy" @click="cancel">{{ t('取消调查') }}</el-button>
+        <el-button v-if="canCancel" :disabled="busy" @click="cancel">{{ t('取消调查') }}</el-button>
       </div>
     </div>
     <p v-if="capabilities?.externalData" class="path-note">
@@ -514,8 +524,11 @@ onUnmounted(() => {
     </p>
     <template v-if="selected">
       <p class="investigation-status" role="status">
-        <strong>{{ labels[selected.status] ?? selected.status }}</strong
-        ><span
+        <strong>{{ labels[selected.status] ?? selected.status }}</strong>
+        <el-tag v-if="selected.triggerMode === 'Proactive'" type="info" size="small">{{
+          t('系统主动调查')
+        }}</el-tag>
+        <span
           >{{
             selected.simulated
               ? t('模拟结果 · 不代表真实模型诊断')
@@ -528,6 +541,13 @@ onUnmounted(() => {
           {{ t('的调查快照') }}
           <template v-if="selected.id !== runs[0]?.id"> · {{ t('历史调查') }}</template></span
         >
+      </p>
+      <p v-if="selected.triggerMode === 'Proactive'" class="path-note">
+        {{
+          t(
+            '由系统在授权范围内自动发起的只读调查；工单草稿与业务变更仍由具备维护权限的工程师核对并确认执行。',
+          )
+        }}
       </p>
       <p v-if="active" class="path-note">
         {{ t('已等待') }} {{ elapsed }} {{ t('秒 · 已获取') }} {{ selected.evidence.length }}

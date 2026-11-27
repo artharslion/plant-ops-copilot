@@ -1,4 +1,5 @@
 using PlantOps.Application.AI;
+using PlantOps.Application.Proactive;
 
 namespace PlantOps.Worker;
 
@@ -17,8 +18,11 @@ public sealed class InvestigationWorker(IServiceScopeFactory scopes, ILogger<Inv
                     await scope.ServiceProvider.GetRequiredService<IInvestigationResponseStore>().PruneAsync(stoppingToken);
                     nextPrune = DateTimeOffset.UtcNow.AddHours(1);
                 }
+
+                await scope.ServiceProvider.GetRequiredService<IProactiveCandidateService>().ExpireStaleAsync(stoppingToken);
+                var dispatch = await scope.ServiceProvider.GetRequiredService<IProactiveInvestigationService>().DispatchNextAsync(stoppingToken);
                 var processed = await scope.ServiceProvider.GetRequiredService<IInvestigationService>().ProcessNextAsync(stoppingToken);
-                if (!processed)
+                if (!processed && dispatch.Outcome != "Dispatched")
                 {
                     await Task.Delay(TimeSpan.FromSeconds(1), stoppingToken);
                 }

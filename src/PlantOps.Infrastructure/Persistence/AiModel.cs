@@ -3,6 +3,7 @@ using PlantOps.Domain.AI;
 using PlantOps.Domain.Alarms;
 using PlantOps.Domain.Assets;
 using PlantOps.Domain.Maintenance;
+using PlantOps.Domain.Proactive;
 using PlantOps.Infrastructure.Identity;
 
 namespace PlantOps.Infrastructure.Persistence;
@@ -21,6 +22,7 @@ internal static class AiModel
         var run = model.Entity<AiRun>();
         run.HasKey(x => x.Id);
         run.Property(x => x.ActorUserId).HasMaxLength(450);
+        run.Property(x => x.TriggerMode).HasMaxLength(32).HasDefaultValue("Manual");
         run.Property(x => x.CorrelationId).HasMaxLength(200);
         run.Property(x => x.Status).HasMaxLength(32);
         run.Property(x => x.Provider).HasMaxLength(32);
@@ -30,9 +32,16 @@ internal static class AiModel
         run.Property(x => x.FailureCode).HasMaxLength(64);
         run.HasOne<Asset>().WithMany().HasForeignKey(x => new { x.PlantId, x.AssetId }).HasPrincipalKey(x => new { x.PlantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         run.HasOne<Alarm>().WithMany().HasForeignKey(x => x.AlarmId).OnDelete(DeleteBehavior.Restrict);
+        run.HasOne<ProactiveCandidateEvent>().WithMany().HasForeignKey(x => x.ProactiveCandidateEventId).OnDelete(DeleteBehavior.Restrict);
         run.HasIndex(x => new { x.Status, x.CreatedAt });
         run.HasIndex(x => new { x.ActorUserId, x.AlarmId, x.CreatedAt });
-        run.ToTable("AiRuns", t => t.HasCheckConstraint("CK_AiRun_Status", "\"Status\" IN ('Pending','Running','Succeeded','Failed','Cancelled') AND \"Attempts\" BETWEEN 0 AND 2"));
+        run.HasIndex(x => x.ProactiveCandidateEventId).IsUnique().HasFilter("\"ProactiveCandidateEventId\" IS NOT NULL");
+        run.HasIndex(x => new { x.PlantId, x.TriggerMode, x.CreatedAt });
+        run.HasIndex(x => new { x.PlantId, x.TriggerMode, x.Status });
+        run.ToTable("AiRuns", t => t.HasCheckConstraint("CK_AiRun_Status",
+            "\"Status\" IN ('Pending','Running','Succeeded','Failed','Cancelled') AND \"Attempts\" BETWEEN 0 AND 2"
+            + " AND \"TriggerMode\" IN ('Manual','Proactive')"
+            + " AND ((\"TriggerMode\" = 'Manual' AND \"ProactiveCandidateEventId\" IS NULL) OR (\"TriggerMode\" = 'Proactive' AND \"ProactiveCandidateEventId\" IS NOT NULL))"));
 
         var proposal = model.Entity<ActionProposal>();
         proposal.HasKey(x => x.Id);
