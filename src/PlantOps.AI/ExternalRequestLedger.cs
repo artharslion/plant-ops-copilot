@@ -20,9 +20,36 @@ internal static class ExternalRequestLedger
 
     private static string? ActivePath() => TestLedgerPath.Value ?? Environment.GetEnvironmentVariable("PLANTOPS_LLM_REQUEST_LEDGER");
 
+    public static bool IsCapturing => !string.IsNullOrEmpty(ActivePath())
+        && Environment.GetEnvironmentVariable("PLANTOPS_LLM_CAPTURE_REQUESTS") == "1";
+
     private sealed class LedgerScope(string? previous) : IDisposable
     {
         public void Dispose() => TestLedgerPath.Value = previous;
+    }
+
+    public static void RecordHttpError(byte[] body, int httpStatus, string errorBody, Guid? leaseId)
+    {
+        if (!IsCapturing)
+        {
+            return;
+        }
+        var path = ActivePath()!;
+        var target = path + ".error-" + Guid.NewGuid().ToString("N") + ".json";
+        var pending = target + ".pending";
+        using (var file = new FileStream(pending, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+        {
+            JsonSerializer.Serialize(file, new
+            {
+                leaseId,
+                requestSha256 = Convert.ToHexString(SHA256.HashData(body)),
+                receivedAt = DateTimeOffset.UtcNow,
+                httpStatus,
+                errorBody
+            });
+            file.Flush(flushToDisk: true);
+        }
+        File.Move(pending, target);
     }
 
     public static void RecordCompletion(byte[] body, LlmCompletion completion, Guid? leaseId)

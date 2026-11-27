@@ -648,4 +648,35 @@ public sealed class InvestigationAdviceTests
         Assert.Equal("array-max-items", tooManyRefs.ValidationDetails!.Branch);
         Assert.Equal("$.findings[0].evidenceRefs", tooManyRefs.ValidationDetails.Path);
     }
+
+    [Fact]
+    public void ProviderSchemasNeverAttachSiblingKeywordsToRefNodes()
+    {
+        static void AssertNoRefSiblings(JsonNode? node)
+        {
+            if (node is JsonObject obj)
+            {
+                if (obj.ContainsKey("$ref"))
+                {
+                    Assert.Single(obj);
+                }
+                foreach (var child in obj)
+                {
+                    AssertNoRefSiblings(child.Value);
+                }
+            }
+            else if (node is JsonArray array)
+            {
+                foreach (var item in array)
+                {
+                    AssertNoRefSiblings(item);
+                }
+            }
+        }
+
+        var full = InvestigationAdviceContract.ForModel(Evidence);
+        var compact = InvestigationAdviceContract.CompactFrameSchema(full);
+        AssertNoRefSiblings(JsonNode.Parse(full.Schema.GetRawText()));
+        AssertNoRefSiblings(JsonNode.Parse(compact.Schema.GetRawText()));
+    }
 }

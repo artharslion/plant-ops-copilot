@@ -81,11 +81,12 @@ internal sealed class TankScenario : IProtocolScenario
             }
         }
         var retries = Environment.GetEnvironmentVariable("AI__MaxRetries");
+        var stream = Environment.GetEnvironmentVariable("AI__StreamResponses");
         config["AI:Provider"] = real ? "OpenAiCompatible" : "Fake";
         config["AI:MaxRetries"] = retries is "0" or "1" or "2" ? retries : "0";
         config["AI:MaxInputTokens"] = "32000";
         config["AI:MaxOutputTokens"] = "6000";
-        config["AI:StreamResponses"] = "true";
+        config["AI:StreamResponses"] = string.Equals(stream, "false", StringComparison.OrdinalIgnoreCase) ? "false" : "true";
         builder.AddInMemoryCollection(config);
     }
 

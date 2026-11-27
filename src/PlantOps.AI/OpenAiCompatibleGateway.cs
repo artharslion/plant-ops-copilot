@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Diagnostics;
 using System.Security.Cryptography;
+using System.Text;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Logging;
 using PlantOps.Application.AI;
@@ -113,6 +114,18 @@ public sealed class OpenAiCompatibleGateway(HttpClient client, IOptions<AiOption
                     var failure = Classify(response.StatusCode);
                     logger?.LogWarning("AI transport failed: stage=http-status; status={Status}; attempt={Attempt}; cloudflare={Cloudflare}; via={Via}",
                         (int)response.StatusCode, attempt + 1, response.Headers.Contains("cf-ray"), response.Headers.Contains("Via"));
+                    if (ExternalRequestLedger.IsCapturing)
+                    {
+                        try
+                        {
+                            var errorBytes = await ReadBoundedAsync(response.Content, 4096, timeout.Token);
+                            ExternalRequestLedger.RecordHttpError(body, (int)response.StatusCode, Encoding.UTF8.GetString(errorBytes), budget.LeaseId);
+                        }
+                        catch
+                        {
+                            // Acceptance diagnostic capture must never alter status classification or leak errors.
+                        }
+                    }
                     if (failure is LlmFailure.Unavailable or LlmFailure.RateLimited)
                     {
                         budget.ReleaseHttpErrorReservation(inputReservation, request.MaxOutputTokens);

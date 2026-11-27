@@ -106,9 +106,7 @@ public static class InvestigationAdviceContract
         ReuseReferences(root);
         var hypotheses = root["properties"]!["hypotheses"]!;
         hypotheses["description"] = "Optional causal explanations. Use [] if observations support only the findings. Put missing verification in gaps.";
-        var hypothesis = hypotheses["items"]!["properties"]!;
-        hypothesis["supportingEvidenceRefs"]!["description"] = "Include an observation that favors this explanation.";
-        hypothesis["contradictingEvidenceRefs"]!["description"] = "Only distinct observations weighing against it. Exclude support and gaps; [] is valid.";
+        hypotheses["items"]!["description"] = "supportingEvidenceRefs must include an observation favoring this explanation; contradictingEvidenceRefs lists only distinct opposing observations (exclude support and gaps; [] is valid).";
         var evidenceRefs = optionalRefs.DeepClone();
         evidenceRefs["items"] = new JsonObject { ["$ref"] = "#/$defs/evidenceId" };
         var evidenceRefs1 = evidenceRefs.DeepClone();

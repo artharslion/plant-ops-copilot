@@ -47,13 +47,15 @@ public sealed class InvestigationAdviceAgentLiveTests
             services.PostConfigure<AiOptions>(o =>
             {
                 o.Provider = "OpenAiCompatible";
-                o.MaxRetries = 0;
+                o.MaxRetries = int.TryParse(Environment.GetEnvironmentVariable("AI__MaxRetries"), out var retries)
+                    && retries is >= 0 and <= 2 ? retries : 0;
                 // Match the existing Docker workbench investigation allowances.
                 o.MaxInputTokens = 32000;
                 o.MaxOutputTokens = 6000;
                 o.MaxModelRounds = rounds;
                 o.MaxToolCalls = 8;
-                o.StreamResponses = true;
+                o.StreamResponses = !string.Equals(Environment.GetEnvironmentVariable("AI__StreamResponses"), "false",
+                    StringComparison.OrdinalIgnoreCase);
                 o.RequestTimeoutSeconds = 120;
                 o.RunTimeoutSeconds = 180;
             });

@@ -4,6 +4,7 @@ param(
     # Total allowance of the existing shared ledger. Each investigation still has at most four model rounds.
     [ValidateRange(1, 100)][int]$MaxRequests = 4,
     [ValidateRange(0, 2)][int]$MaxRetries = 0,
+    [switch]$NoStream,
     [switch]$AuthorizePaidModelCalls,
     [string]$LedgerPath = $env:PLANTOPS_LLM_REQUEST_LEDGER,
     [switch]$ValidateOnly
@@ -33,7 +34,7 @@ try {
     $env:AI__MaxOutputTokens = '6000'
     $env:AI__MaxModelRounds = if ($Mode -eq 'DirectFinish') { '1' } else { '4' }
     $env:AI__MaxToolCalls = '8'
-    $env:AI__StreamResponses = 'true'
+    $env:AI__StreamResponses = if ($NoStream) { 'false' } else { 'true' }
     $env:AI__RequestTimeoutSeconds = '120'
     $env:AI__RunTimeoutSeconds = '180'
     New-Item -ItemType Directory -Path $reportRoot | Out-Null

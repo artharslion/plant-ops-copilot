@@ -1,7 +1,7 @@
 param([Parameter(Mandatory)][ValidateSet('filling','missing','idle')][string]$Case,
     [Parameter(Mandatory)][ValidatePattern('^[a-z0-9_]{1,40}$')][string]$Run,
     [switch]$RealAi, [string]$Model, [string]$LedgerPath, [ValidateRange(1,100)][int]$MaxRequests = 4,
-    [ValidateRange(0,2)][int]$MaxRetries = 0)
+    [ValidateRange(0,2)][int]$MaxRetries = 0, [switch]$NoStream)
 $ErrorActionPreference = 'Stop'
 if (-not $env:PLANTOPS_TEST_CONNECTION) { throw 'Set PLANTOPS_TEST_CONNECTION for the isolated plantops_tests database.' }
 $db = [System.Data.Common.DbConnectionStringBuilder]::new()
@@ -31,6 +31,7 @@ try {
         }
         if ($Model) { $start.Environment['AI__Model'] = $Model }
         $start.Environment['AI__MaxRetries'] = [string]$MaxRetries
+        $start.Environment['AI__StreamResponses'] = if ($NoStream) { 'false' } else { 'true' }
         $start.Environment['PLANTOPS_LLM_REQUEST_LEDGER'] = $budget.Path
         $start.Environment['PLANTOPS_LLM_CAPTURE_REQUESTS'] = '1'
     }
