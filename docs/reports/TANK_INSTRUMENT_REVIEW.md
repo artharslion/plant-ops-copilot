@@ -69,3 +69,23 @@
 停料的最后一次 v3.19 复验，首轮成功选取测量，冻结证据显示三点有 25 秒共同观测：液位 5.00 m、进出口均为 0 m³/h。最终作答请求返回 502。该版本没有可评的停料建议。可评的停料回答来自 v3.17 和 v3.18。[最后一次停料回执](../../artifacts/opcua-runtime/tank_idle_h/investigation.json)
 
 **总计**：16 次真实模型调查，产生 5 份可交付回答；8 次调查因 HTTP 502 未完成，3 次因结构校验拒绝。新账本使用 25/100 个外部请求，其中 17 个 HTTP 200、8 个 HTTP 502，自动重试为零。最终 v3.19 的 10 次调查中，进料与断更各取得 1 份可交付回答，停料为 0 份。其余运行均保留。重复案例、不同版本和两种模型使这些计数只适合解释本轮运行；没有真实现场准确率或可靠率估计。
+
+## v3.20 复验与根因收口（2026-11-26 至 2026-11-27）
+
+针对 v3.19 暴露的 HTTP 502 无效重试与数组上限误拒问题，代码完成以下调整后使用新授权账本（`artifacts/investigation-quality/v320_20261126_50/ledger.jsonl`，上限 50 次）全部切换 `gpt-6.2-sol` 验证：
+
+1. **受控重试与预算释放**：`OpenAiCompatibleGateway` 在收到显式非 2xx（429/5xx）拒绝时通过 `LlmBudget.ReleaseHttpErrorReservation` 释放未使用的 token 预留（保留 `Attempts` 与未知用量尝试计数），使满输出预算下的 `MaxRetries = 1/2`（1s/2s 指数退避，尊重 `Retry-After` 封顶 5s）能够真正发出重试，同时仍受外部请求账本硬上限约束。
+2. **数组上限与诊断细化**：`v3.20` 将 `findings` 与各类引用列表上限从 `8` 放宽至 `12`，细化 `advice-shape` 分支诊断（如 `array-max-items`）。
+3. **定位并修复 `$ref` 同级 `description` 导致的 400/502**：修正前 3 次流式储罐运行（`-MaxRetries 1`）与 1 次 `-MaxRetries 2` 复验共 9 次请求均触发重试后仍收到 HTTP 502；切换 `-NoStream` 探测返回 HTTP 400，经仅限验收采集的错误捕获（`v320_tank_filling_diag400`）定位到 `InvestigationAdviceContract.ForModel` 在 `$ref` 对象上附加了同级 `description`（`$ref cannot have keywords {'description'}`），流式模式下被中继转为 HTTP 502。将该说明移至 `hypotheses.items.description` 并补充无同级关键字单测后，问题消除。
+
+### 修复后实测结果（`v3.20`，`gpt-6.2-sol`，`-MaxRetries 1`）
+
+| 案例 | 请求与可用性 | 结构与状态 | 语义核查摘要（独立工程师首答仍为 0） |
+| --- | --- | --- | --- |
+| 进料（[v320_tank_filling_v2](../../artifacts/opcua-runtime/v320_tank_filling_v2/investigation.json)） | 2 轮 2 次 HTTP 200，0 重试 | `Succeeded`，`NeedsExpertReview` / `DraftReady`，9 项发现（≤12 放行）、最多 6 引用 | F8 基于 4 秒共同末段（5 个样本）推算约 0.04 m 差异（4 个分辨单位），未指责单一测点；R1–R4 聚焦对时、映射与独立复核。 |
+| 断更（[v320_tank_missing_v2](../../artifacts/opcua-runtime/v320_tank_missing_v2/investigation.json)） | 2 轮 5 次工具调用，2 次 HTTP 200 | `Succeeded`，`NeedsMoreEvidence` / `DraftReady`，7 项发现、最多 6 引用 | F4/F6 正确标出自动液位与人工点测均已陈旧不可外推；F5 标出新鲜可信进流 360 m³/h；F7 指出仅端点相接无重叠且缺出口点；无幻觉宣称缺少搜索工具。 |
+| 停料（[v320_tank_idle_v2](../../artifacts/opcua-runtime/v320_tank_idle_v2/investigation.json)） | 2 轮 5 次工具调用，2 次 HTTP 200 | `Succeeded`，`NeedsMoreEvidence` / `NeedsInformation`（`draft=null`），5 项发现 | 区分了历史告警恢复（25 样本跨恢复点）与当前 5 m / 0 / 0 m³/h 快照及末段极值，未误判卡死；因两路流量无适用阈值而整体偏保守（未显式合并陈述“与停料相容”）。 |
+
+同批还运行了 3 项 Agent 隔离库集成案例（均 `gpt-6.2-sol`、`-MaxRetries 1`）：`PublishedProcedure`（2 轮 HTTP 200，调用 `search_documents` 并引用《原创振动检查规程 vibration》v1 第 3 行，`DraftReady`）与 `RecordedRecovery`（3 轮 HTTP 200，第 2 轮调用 `search_documents`，区分 00:00:07 恢复与 00:00:08 新高值，`DraftReady`）均全通过；`EmptyProcedure`（2 轮 HTTP 200，第 1 轮调用 `search_documents` 并诚实报告空检索，无编造步骤）生成有效建议，但模型因缺少规程与新鲜样本连续性核验而给出 `NeedsInformation`（`draft=null`），未生成草稿提案导致集成测试断言失败。
+
+**2026-11-26 至 2026-11-27 账本汇总**：共用 **28 / 50** 次外部请求（余 22 次）—— 探针 4 次（HTTP 200，前 3 项通过、第 4 项为 `v2` 已知 `schemaVersion` 冲突）、`$ref` 修复前诊断 11 次（9 次 HTTP 502 + 2 次 HTTP 400）、`$ref` 修复后 6 次调查共计 **13 次请求全部 HTTP 200**（0 次 502、0 次 400、0 次结构拒单）。

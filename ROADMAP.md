@@ -1,6 +1,6 @@
 # Plant Ops Copilot 开发计划
 
-源码与验收状态核对至 2026-11-26，当前 Prompt 为 `investigation-advice-v3.19`。P5–P9 沿用既有编号，近期交付与长期目标见第 1 节。
+源码与验收状态核对至 2026-11-27，当前 Prompt 为 `investigation-advice-v3.20`。P5–P9 沿用既有编号，近期交付与长期目标见第 1 节。
 
 ## 1. 定位、边界与阶段顺序
 
@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | 1 | **已完成 Fake（v3.14）与真实模型（v3.14 / v3.16）同案闭环。** P-101 告警均经浏览器审批、建单并关闭，维修历史与审计可回查。[真实模型关闭回执](docs/reports/PORTFOLIO_FOLLOWUP_READS.md) · [Fake 同案记录](docs/reports/PORTFOLIO_WORK_ORDER_CASE.md) | 从同一告警查到 AiRun、证据、确认回执与工单 ID（确认前 0 工单、确认后唯一 Draft、关闭后 v5 维修历史）。当前 `v3.19`（含 `IndustrialSim` 死锁修复 `61a2c10`）已部署并验收于 GCP Always Free `e2-micro`（`https://35-212-143-24.sslip.io`，`AI__Provider=Fake`，[GCP 部署与验证](deploy/gcp/README.md#2026-11-24-至-2026-11-26-部署与验证记录)）；原 Northflank 演示仍固定于 `2026-10-29` 镜像。 |
 | 2 | **对比传统排查与 AI 辅助排查（P8 支撑 P6）：拆分为作品集基线与独立盲测增强。** | **作品集基线（Portfolio Ready）**：使用公开外部事故改编的可复现案例（如 CSB CAPECO 储罐三变体 [储罐仪表对照](docs/reports/TANK_INSTRUMENT_REVIEW.md)）展示“人工查表 vs AI 取证”的差异，同时如实注明独立盲测样本为 0。<br>**独立盲测增强（不阻塞 MVP 封版与 P7/P9）**：后续有独立评审者提供未调优案例时，按 [同案评审表](docs/PORTFOLIO_PAIRED_REVIEW.md) 与 [语义评审矩阵](docs/AI_INVESTIGATION_QUALITY.md#p6-semantic-review-matrix) 补齐工程师首答与盲评计数。 |
-| 3 | **先解决可用性与结构拒单前置问题，再定向复验真实模型（P6）。** | v3.17–v3.19 实测暴露两项阻塞可用性的前置问题：(1) 中继 HTTP 502 高发（无重试时直接中断调查）；(2) 数组超限导致应用拒收（`findings` 9 > 8、引用 11 > 8）及默认模型漏查规程。需先评估更稳定端点／受控重试与 Schema 约束，再在新授权上限内复验稳定、储罐三变体及有规程／空检索对照，并按需补充一例 `v3.19+` 同案关闭记录。 |
+| 3 | **真实模型可用性与结构拒单前置问题已定位并完成 `gpt-6.2-sol` 复验；可继续按需补充同案浏览器闭环或推进 P9。** | `v3.20` 已修复三大阻断：(1) 显式 429/5xx 拒绝释放未用 token 预留，使 `MaxRetries = 1/2` 指数退避重试在满输出预算下真实生效；(2) 修复 `InvestigationAdviceContract` 在 `$ref` 节点附加同级 `description` 导致的 HTTP 400 / 流式 HTTP 502；(3) `findings` 与引用列表上限放宽至 12 项并默认切换 `gpt-6.2-sol`。2026-11-27 修复后 6 次真实调查（储罐三变体 + 有规程/空检索/恢复 Agent）13/13 请求全部 HTTP 200，0 拒单；`EmptyProcedure` 因模型保守给出 `NeedsInformation` 未产生草稿而未满足原测试草稿断言。 |
 
 以上三项构成面试作品交付范围，沿用模块化单体、两项服务与 PostgreSQL。对照结果按实际案例报告，现场准确率与节省工时尚无实测依据。
 
@@ -32,7 +32,7 @@
 | --- | --- | --- |
 | P1–P4 业务与审批 | 资产、规则、ACL、工单与审批幂等/撤权/回滚已实现并有集成验证；工单独立验证到填写结果和关闭，备注有 API 验证（完整浏览器确认仍开放）。 | [审批验证](docs/archive/P4_WORK_ORDER_VALIDATION.md#verification) · [备注验证](docs/archive/P4_NOTE_VALIDATION.md#verification) · [工单测试](tests/PlantOps.Tests/WorkOrderTests.cs) |
 | P5 最小链路 | 受控多点 OPC UA、普通 Worker 入库、P-101 三点及储罐 `m` / `m3/h` 映射、有限停服与数据库暂停恢复；含 `deploy/Test-TankInvestigation.ps1` 复验入口。 | [集成边界](docs/OPCUA_INTEGRATION.md) · [三点协议验证](docs/reports/INDUSTRIALSIM_RUNTIME_VALIDATION.md) · [储罐映射测试](tests/PlantOps.Tests/OpcUaMetadataTests.cs) |
-| P6 证据与 v3.19 输出 | 逐点可信度、当前/事件/恢复窗口、原始升温与**末段连续相等样本区间**派生事实、按需只读工具、聚焦引用约束（每列表 ≤ 8 项）、冻结证据与引用核查；Host 注册 `InvestigationEngine`。 | [v3 契约](docs/INVESTIGATION_RESPONSE_V3.md) · [证据质量](docs/AI_INVESTIGATION_QUALITY.md) · [引擎实现](src/PlantOps.AI/InvestigationEngine.cs) · [引擎测试](tests/PlantOps.Tests/InvestigationAdviceTests.cs) |
+| P6 证据与 v3.20 输出 | 逐点可信度、当前/事件/恢复窗口、原始升温与**末段连续相等样本区间**派生事实、按需只读工具、聚焦引用约束（`findings` 与引用列表 ≤ 12 项）、Draft-07 `$ref` 无同级关键字校验、受控重试、冻结证据与引用核查；Host 注册 `InvestigationEngine`。 | [v3 契约](docs/INVESTIGATION_RESPONSE_V3.md) · [证据质量](docs/AI_INVESTIGATION_QUALITY.md) · [引擎实现](src/PlantOps.AI/InvestigationEngine.cs) · [引擎测试](tests/PlantOps.Tests/InvestigationAdviceTests.cs) |
 | P8 已有增量 | 运行版本/hash、用量来源、外部请求额度账本、逐轮工具供应与模型选择元数据（缺失保持未知）、离线汇总与可见仿真夹具回放。 | [调查诊断](docs/INVESTIGATION_DIAGNOSTICS.md) · [可见仿真记录](docs/INVESTIGATION_VISIBLE_FIXTURES.md) |
 
 `LegacyInvestigationEngine` 仅保留历史结果展示与回放兼容，不注册为生产调查服务。
@@ -52,14 +52,14 @@
 
 联合验收使用本机仿真与隔离测试库，详细标准与历史版本记录见 [P6 基线](docs/archive/ROADMAP_20261029.md#4-p6ai-多源联合调查增强) 与 [v3 迭代历史](docs/archive/P6_V3_FOLLOW_UP_20261119.md)。
 
-| 阶段 | 当前基线状态（截至 v3.19） | 关键实测依据与开放问题 |
+| 阶段 | 当前基线状态（截至 v3.20） | 关键实测依据与开放问题 |
 | --- | --- | --- |
-| P6.1 最小联合调查 | 升温、记录恢复、短暂低值、混合质量（Bad 温度 + 可信高振动）及断流重连均有真实协议与模型运行记录；v3.14/v3.16 三点稳定场景在 `gpt-6.2-sol` 完成跨恢复区间分析。 | 默认模型在多轮联合运行中频繁遇到中继 HTTP 502；跨恢复边界推理在 `gpt-6.2-sol` 可核对，仍需提高默认端点可用性。[v3.14 复验](docs/reports/PORTFOLIO_REAL_MODEL_CASE.md) · [v3.16 复验](docs/reports/PORTFOLIO_FOLLOWUP_READS.md) |
-| P6.2 按需只读取证 | v3.16 在 `gpt-6.2-sol` 分别完成有规程与空检索取证；v3.17 收窄轻量决策的重复无参读取并增补逐轮工具名诊断。 | 默认模型（`gpt-6.1-sol`）多轮选择测量／告警而漏查规程；v3.19 储罐断更案出现一次 R4 幻觉声称无文档检索工具（首轮实际提供了 `search_documents`）。[分模型与诊断记录](docs/reports/PORTFOLIO_FOLLOWUP_READS.md) |
-| P6.3 可核查联合分析 | v3.18/v3.19 增加末段连续相等样本区间（区分进料恒值矛盾与停料相容）与聚焦引用提示，完成 CSB CAPECO 储罐三变体实测。 | **2026-11-21 储罐复验（16 次真实调查）**：5 份可交付、8 次 HTTP 502、3 次因超出数组上限（引用 11 > 8 或发现 9 > 8）被应用拒绝；v3.19 10 次调查中进料与断更各 1 份可交付，停料 0 份。[储罐三变体评审](docs/reports/TANK_INSTRUMENT_REVIEW.md) |
-| P6.4 页面与工单 | Fake（v3.14）与真实模型（v3.14/v3.16 `gpt-6.2-sol`）均已从告警经浏览器确认贯通至工单 Closed，维修历史与审计可回查。 | Pending 提案（如规程未闭合案）保持 0 工单符合契约；`v3.19` 尚未单独补跑一次浏览器闭环。 |
+| P6.1 最小联合调查 | 升温、记录恢复、短暂低值、混合质量（Bad 温度 + 可信高振动）及断流重连均有真实协议与模型运行记录；默认模型已切换为 `gpt-6.2-sol`，并修复显式 429/5xx 退避重试与 `$ref` 协议拒单。 | `v3.20` 在 `gpt-6.2-sol` 完成跨恢复区间（`RecordedRecovery`）与储罐复验，修复后 13/13 请求均为 HTTP 200。[v3.14 复验](docs/reports/PORTFOLIO_REAL_MODEL_CASE.md) · [v3.16 复验](docs/reports/PORTFOLIO_FOLLOWUP_READS.md) |
+| P6.2 按需只读取证 | v3.16 与 v3.20 在 `gpt-6.2-sol` 均主动调用 `search_documents` 完成有规程与空检索取证；v3.17 收窄轻量决策重复无参读取并增补逐轮工具名诊断。 | `v3.20` `PublishedProcedure` 成功引用规程并生成草稿；`EmptyProcedure` 诚实报告空检索未编造步骤，但模型保守给出 `NeedsInformation`（`draft=null`）导致测试草稿断言失败。[分模型与诊断记录](docs/reports/PORTFOLIO_FOLLOWUP_READS.md) |
+| P6.3 可核查联合分析 | v3.18–v3.20 增加末段连续相等样本区间、聚焦引用及 12 项数组上限，完成 CSB CAPECO 储罐三变体全链路复验。 | **2026-11-27 v3.20 复验（`gpt-6.2-sol`，`-MaxRetries 1`）**：进料（9 项发现）、断更、停料三变体 **3/3 全部 Succeeded**，0 次 502、0 次结构拒单；停料案对未设阈值的零流量偏保守（`NeedsInformation`）。[储罐三变体评审](docs/reports/TANK_INSTRUMENT_REVIEW.md#v320-复验与根因收口2026-11-26-至-2026-11-27) |
+| P6.4 页面与工单 | Fake（v3.14）与真实模型（v3.14/v3.16 `gpt-6.2-sol`）均已从告警经浏览器确认贯通至工单 Closed，维修历史与审计可回查。 | Pending 提案（如规程未闭合案）保持 0 工单符合契约；`v3.20` 尚未单独补跑一次浏览器闭环。 |
 
-**真实请求账本口径**：11 月 14–18 日 50 次额度已用完；11 月 20 日账本已用 **64 / 100**（余 36 次）；11 月 21 日储罐独立账本已用 **25 / 100**（17 次 HTTP 200、8 次 HTTP 502，自动重试为 0）。
+**真实请求账本口径**：11 月 14–18 日 50 次额度已用完；11 月 20 日账本已用 **64 / 100**（余 36 次）；11 月 21 日储罐独立账本已用 **25 / 100**；11 月 26–27 日 `v3.20` 授权账本（`v320_20261126_50`）已用 **28 / 50**（余 22 次：探针 4 次、`$ref` 修复前诊断 11 次含 9 次 502 / 2 次 400、修复后 6 次调查 **13/13 HTTP 200**）。
 
 ## 5. P7：设备知识与 RAG 增强
 
