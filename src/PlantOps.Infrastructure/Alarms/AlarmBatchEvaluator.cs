@@ -6,11 +6,12 @@ using PlantOps.Domain.Alarms;
 using PlantOps.Domain.Identity;
 using PlantOps.Domain.Telemetry;
 using PlantOps.Infrastructure.Persistence;
+using PlantOps.Infrastructure.Proactive;
 
 namespace PlantOps.Infrastructure.Alarms;
 
 // Caller owns the ingestion transaction and ordered plant locks. Nothing commits separately.
-internal sealed class AlarmBatchEvaluator(PlantOpsDbContext db, TimeProvider clock)
+internal sealed class AlarmBatchEvaluator(PlantOpsDbContext db, TimeProvider clock, ProactiveCandidateRecorder? candidates = null)
 {
     private List<AlarmRule> rules = [];
     private Dictionary<Guid, RuleRuntimeState> states = [];
@@ -49,6 +50,7 @@ internal sealed class AlarmBatchEvaluator(PlantOpsDbContext db, TimeProvider clo
                 db.RuleRuntimeStates.Add(state);
             }
             active.TryGetValue(rule.Id, out var alarm);
+            var pendingRaiseSince = state.PendingRaiseSince;
             var transition = ThresholdEvaluator.Evaluate(rule, state, alarm != null, reading, config, clock.GetUtcNow());
             if (alarm != null && state.LastEvaluatedAt.HasValue)
             {
@@ -89,6 +91,10 @@ internal sealed class AlarmBatchEvaluator(PlantOpsDbContext db, TimeProvider clo
                 };
                 db.Alarms.Add(alarm);
                 active.Add(rule.Id, alarm);
+                if (candidates != null)
+                {
+                    await candidates.RecordAlarmRaisedAsync(alarm, rule, reading, config, pendingRaiseSince, correlation, ct);
+                }
             }
             else
             {

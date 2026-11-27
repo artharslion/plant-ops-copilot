@@ -5,6 +5,7 @@ using PlantOps.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using PlantOps.Domain.Telemetry;
 using PlantOps.Domain.Alarms;
+using PlantOps.Domain.Proactive;
 
 namespace PlantOps.Infrastructure.Persistence;
 
@@ -70,6 +71,8 @@ public sealed class PlantOpsDbContext(DbContextOptions<PlantOpsDbContext> option
 
     public DbSet<PlantOps.Domain.Operations.OutboxEvent> OutboxEvents => Set<PlantOps.Domain.Operations.OutboxEvent>();
 
+    public DbSet<ProactiveCandidateEvent> ProactiveCandidateEvents => Set<ProactiveCandidateEvent>();
+
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         ChangeTracker.DetectChanges();
@@ -107,6 +110,7 @@ public sealed class PlantOpsDbContext(DbContextOptions<PlantOpsDbContext> option
         MaintenanceModel.Configure(modelBuilder);
         KnowledgeModel.Configure(modelBuilder);
         AiModel.Configure(modelBuilder);
+        ProactiveModel.Configure(modelBuilder);
         modelBuilder.Entity<PlantOps.Domain.Operations.DevelopmentSeedState>().HasKey(x => x.Name);
         modelBuilder.Entity<PlantOps.Domain.Operations.DevelopmentSeedState>().Property(x => x.Name).HasMaxLength(64);
         modelBuilder.Entity<PlantOpsUser>().Property(x => x.DisplayName).HasMaxLength(200);

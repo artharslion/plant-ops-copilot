@@ -1217,6 +1217,128 @@ namespace PlantOps.Infrastructure.Persistence.Migrations
                     b.ToTable("OutboxEvents");
                 });
 
+            modelBuilder.Entity("PlantOps.Domain.Proactive.ProactiveCandidateEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("AlarmId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AssetId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("CooldownUntil")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CorrelationId")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid?>("DataSourceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DecisionReason")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("DeduplicationKey")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset>("DetectedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("DuplicateDeliveryCount")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("LastSeenAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("MappingVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("MeasurementChainState")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid>("PlantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("PointId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("RuleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long?>("RuleVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("SourceKind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid?>("SourceMappingId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("SummaryJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("WindowFrom")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("WindowTo")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AlarmId");
+
+                    b.HasIndex("DataSourceId");
+
+                    b.HasIndex("RuleId");
+
+                    b.HasIndex("PlantId", "DeduplicationKey")
+                        .IsUnique();
+
+                    b.HasIndex("Status", "ExpiresAt")
+                        .HasFilter("\"Status\" = 'Pending'");
+
+                    b.HasIndex("PlantId", "AssetId", "PointId");
+
+                    b.HasIndex("PlantId", "DetectedAt", "Id");
+
+                    b.HasIndex("PlantId", "PointId", "RuleId", "CooldownUntil");
+
+                    b.ToTable("ProactiveCandidateEvents", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ProactiveCandidateEvent", "\"EventType\" IN ('TrustedAlarmRaised','MeasurementChainUntrusted','MeasurementChainDisconnected') AND \"Status\" IN ('Pending','SuppressedCooldown','ObservedOnly','Expired') AND \"DuplicateDeliveryCount\" >= 0 AND \"Version\" > 0 AND \"WindowTo\" >= \"WindowFrom\" AND \"ExpiresAt\" > \"DetectedAt\" AND ((\"EventType\" = 'TrustedAlarmRaised' AND \"AlarmId\" IS NOT NULL AND \"RuleId\" IS NOT NULL AND \"RuleVersion\" IS NOT NULL) OR (\"EventType\" <> 'TrustedAlarmRaised' AND \"Status\" = 'ObservedOnly'))");
+                        });
+                });
+
             modelBuilder.Entity("PlantOps.Domain.Telemetry.DataSource", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2047,6 +2169,44 @@ namespace PlantOps.Infrastructure.Persistence.Migrations
                     b.HasOne("PlantOps.Domain.Maintenance.WorkOrder", null)
                         .WithMany()
                         .HasForeignKey("WorkOrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PlantOps.Domain.Proactive.ProactiveCandidateEvent", b =>
+                {
+                    b.HasOne("PlantOps.Domain.Alarms.Alarm", null)
+                        .WithMany()
+                        .HasForeignKey("AlarmId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("PlantOps.Domain.Telemetry.DataSource", null)
+                        .WithMany()
+                        .HasForeignKey("DataSourceId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("PlantOps.Domain.Assets.Plant", null)
+                        .WithMany()
+                        .HasForeignKey("PlantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PlantOps.Domain.Alarms.AlarmRule", null)
+                        .WithMany()
+                        .HasForeignKey("RuleId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("PlantOps.Domain.Assets.Asset", null)
+                        .WithMany()
+                        .HasForeignKey("PlantId", "AssetId")
+                        .HasPrincipalKey("PlantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PlantOps.Domain.Telemetry.MeasurementPoint", null)
+                        .WithMany()
+                        .HasForeignKey("PlantId", "AssetId", "PointId")
+                        .HasPrincipalKey("PlantId", "AssetId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

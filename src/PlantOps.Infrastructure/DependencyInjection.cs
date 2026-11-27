@@ -43,6 +43,7 @@ public static class DependencyInjection
         services.AddSingleton<PlantOps.Application.AI.IInvestigationResponseStore, PlantOps.Infrastructure.AI.InvestigationResponseStore>();
         services.AddScoped<PlantOps.Application.AI.IAiSettingsService, PlantOps.Infrastructure.AI.AiSettingsService>();
         services.AddScoped<PlantOps.Application.AI.IActionProposalService, PlantOps.Infrastructure.AI.ActionProposalService>();
+        services.AddScoped<PlantOps.Application.Proactive.IProactiveCandidateService, PlantOps.Infrastructure.Proactive.ProactiveCandidateService>();
         services.AddSingleton<PlantOps.Application.Knowledge.IDocumentFileStore, PlantOps.Infrastructure.Knowledge.LocalDocumentFileStore>();
         services.AddIdentity<PlantOpsUser, IdentityRole>(options =>
         {

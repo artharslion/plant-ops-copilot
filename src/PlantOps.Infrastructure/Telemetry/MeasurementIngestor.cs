@@ -1,10 +1,13 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using PlantOps.Application.Proactive;
 using PlantOps.Application.Telemetry;
+using PlantOps.Domain.Proactive;
 using PlantOps.Domain.Telemetry;
 using PlantOps.Infrastructure.Persistence;
 using PlantOps.Infrastructure.Alarms;
+using PlantOps.Infrastructure.Proactive;
 
 namespace PlantOps.Infrastructure.Telemetry;
 
@@ -104,7 +107,8 @@ public sealed class MeasurementIngestor(PlantOpsDbContext db, TimeProvider clock
             .Select(x => new { x.EffectiveDate, x.PointId, x.SourceEventKey }).ToListAsync(cancellationToken))
             .Select(x => (x.EffectiveDate, x.PointId, x.SourceEventKey)).ToHashSet();
         var states = await db.PointLatestStates.Where(x => pointIds.Contains(x.PointId)).ToDictionaryAsync(x => x.PointId, cancellationToken);
-        var alarms = new AlarmBatchEvaluator(db, clock);
+        var candidates = new ProactiveCandidateRecorder(db, clock, settings);
+        var alarms = new AlarmBatchEvaluator(db, clock, candidates);
         await alarms.LoadAsync(pointIds, cancellationToken);
         var earliest = states.Values.Where(x => x.LastTrustedEffectiveAt.HasValue).Select(x => x.LastTrustedEffectiveAt!.Value)
             .Concat(samples.Select(x => x.SourceTimestamp ?? x.ServerTimestamp ?? x.ReceivedAt)).Min();
@@ -165,6 +169,24 @@ public sealed class MeasurementIngestor(PlantOpsDbContext db, TimeProvider clock
                         };
                         db.IngestionGaps.Add(gap);
                         gaps.Add(gap);
+                        var dedupKey = ProactiveCandidatePolicy.IntervalGapDeduplicationKey(
+                            c.PointId, gap.Reason, gap.To ?? reading.EffectiveAt, candidates.GetCooldownSeconds());
+                        await candidates.RecordMeasurementChainAsync(
+                            c,
+                            ProactiveEventTypes.MeasurementChainDisconnected,
+                            ProactiveCandidatePolicy.ClassifyGapReason(gap.Reason),
+                            dedupKey,
+                            gap.From,
+                            gap.To ?? reading.EffectiveAt,
+                            correlation,
+                            new
+                            {
+                                gap.Reason,
+                                gap.IsPossible,
+                                gap.From,
+                                gap.To
+                            },
+                            cancellationToken);
                     }
                 }
                 else if (c.SourceKind == "Simulation"
@@ -180,6 +202,24 @@ public sealed class MeasurementIngestor(PlantOpsDbContext db, TimeProvider clock
                     };
                     db.IngestionGaps.Add(gap);
                     gaps.Add(gap);
+                    var dedupKey = ProactiveCandidatePolicy.IntervalGapDeduplicationKey(
+                        c.PointId, gap.Reason, gap.To ?? reading.EffectiveAt, candidates.GetCooldownSeconds());
+                    await candidates.RecordMeasurementChainAsync(
+                        c,
+                        ProactiveEventTypes.MeasurementChainDisconnected,
+                        ProactiveCandidatePolicy.ClassifyGapReason(gap.Reason),
+                        dedupKey,
+                        gap.From,
+                        gap.To ?? reading.EffectiveAt,
+                        correlation,
+                        new
+                        {
+                            gap.Reason,
+                            gap.IsPossible,
+                            gap.From,
+                            gap.To
+                        },
+                        cancellationToken);
                 }
             }
             if (SamplePolicy.HasOverflow(reading.RawStatusCode))
@@ -196,6 +236,28 @@ public sealed class MeasurementIngestor(PlantOpsDbContext db, TimeProvider clock
                 };
                 db.IngestionGaps.Add(overflow);
                 gaps.Add(overflow);
+            }
+
+            if (ProactiveCandidatePolicy.ClassifyUntrustedReading(reading, c.StaleAfterMs, clock.GetUtcNow()) is { } untrustedState)
+            {
+                var untrustedKey = ProactiveCandidatePolicy.UntrustedDeduplicationKey(
+                    c.PointId, untrustedState, reading.EffectiveAt, candidates.GetCooldownSeconds());
+                await candidates.RecordMeasurementChainAsync(
+                    c,
+                    ProactiveEventTypes.MeasurementChainUntrusted,
+                    untrustedState,
+                    untrustedKey,
+                    reading.EffectiveAt,
+                    reading.EffectiveAt,
+                    correlation,
+                    new
+                    {
+                        reading.Quality,
+                        reading.TimeAnomaly,
+                        reading.RawStatusCode,
+                        reading.TimestampOrigin
+                    },
+                    cancellationToken);
             }
 
             added.Add(reading);

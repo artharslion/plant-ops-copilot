@@ -1,14 +1,18 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using System.Security.Cryptography;
 using System.Text;
 using PlantOps.Application.Alarms;
+using PlantOps.Application.Proactive;
 using PlantOps.Application.Telemetry;
+using PlantOps.Domain.Proactive;
 using PlantOps.Domain.Telemetry;
 using PlantOps.Infrastructure.Persistence;
+using PlantOps.Infrastructure.Proactive;
 
 namespace PlantOps.Infrastructure.Telemetry;
 
-public sealed class IngestionGapRecorder(PlantOpsDbContext db, TimeProvider clock) : IIngestionGapRecorder
+public sealed class IngestionGapRecorder(PlantOpsDbContext db, TimeProvider clock, IConfiguration? settings = null) : IIngestionGapRecorder
 {
     public async Task DetectStartupAsync(IReadOnlyList<SourceConfiguration> configurations, CancellationToken cancellationToken = default)
     {
@@ -54,6 +58,8 @@ public sealed class IngestionGapRecorder(PlantOpsDbContext db, TimeProvider cloc
         {
             await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({plant.ToString()}, 0))", cancellationToken);
         }
+
+        var candidates = new ProactiveCandidateRecorder(db, clock, settings);
 
         foreach (var loss in losses)
         {
@@ -120,6 +126,24 @@ public sealed class IngestionGapRecorder(PlantOpsDbContext db, TimeProvider cloc
                     state.Version++;
                 }
             }
+
+            await candidates.RecordMeasurementChainAsync(
+                c,
+                ProactiveEventTypes.MeasurementChainDisconnected,
+                ProactiveCandidatePolicy.ClassifyGapReason(loss.Reason),
+                ProactiveCandidatePolicy.GapDeduplicationKey(c.PointId, gap.Id),
+                gap.From,
+                gap.To ?? clock.GetUtcNow(),
+                $"gap-{gap.Id:N}",
+                new
+                {
+                    gap.Reason,
+                    gap.IsPossible,
+                    gap.DroppedCount,
+                    gap.From,
+                    gap.To
+                },
+                cancellationToken);
         }
         await db.SaveChangesAsync(cancellationToken);
         await tx.CommitAsync(cancellationToken);

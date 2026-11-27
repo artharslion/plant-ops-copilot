@@ -122,6 +122,7 @@ app.MapDocuments();
 app.MapInvestigations();
 app.MapAiSettings();
 app.MapActionProposals();
+app.MapProactive();
 app.MapHub<PlantEventsHub>("/hubs/plant-events");
 if (serveWeb)
 {

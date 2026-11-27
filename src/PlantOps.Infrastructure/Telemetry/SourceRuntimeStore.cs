@@ -1,13 +1,17 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using PlantOps.Application.Proactive;
 using PlantOps.Application.Telemetry;
+using PlantOps.Domain.Proactive;
 using PlantOps.Domain.Telemetry;
 using PlantOps.Infrastructure.Persistence;
+using PlantOps.Infrastructure.Proactive;
 
 namespace PlantOps.Infrastructure.Telemetry;
 
 // Singleton facade; each SDK lifecycle operation owns an independent database scope.
-public sealed class SourceRuntimeStore(IServiceScopeFactory scopes) : ISourceRuntimeStore
+public sealed class SourceRuntimeStore(IServiceScopeFactory scopes, TimeProvider? clock = null, IConfiguration? settings = null) : ISourceRuntimeStore
 {
     public async Task ActivateAsync(IReadOnlyList<SourceConfiguration> configurations, IReadOnlyList<SamplingRevision> revisions, CancellationToken ct)
     {
@@ -103,6 +107,39 @@ public sealed class SourceRuntimeStore(IServiceScopeFactory scopes) : ISourceRun
         row.LastReceivedAt = health.LastReceivedAt;
         row.ReconnectCount = health.ReconnectCount;
         row.FailureCode = health.FailureCode;
+        if (health.State != "Connected")
+        {
+            var effectiveClock = clock ?? TimeProvider.System;
+            var now = effectiveClock.GetUtcNow();
+            var configurations = (await new SourceConfigurationReader(db).GetEnabledAsync(ct))
+                .Where(x => x.DataSourceId == source.Id)
+                .ToArray();
+            if (configurations.Length > 0)
+            {
+                var recorder = new ProactiveCandidateRecorder(db, effectiveClock, settings);
+                foreach (var c in configurations)
+                {
+                    var dedupKey = ProactiveCandidatePolicy.HealthDisconnectDeduplicationKey(
+                        c.PointId, c.DataSourceId, health.State, now, recorder.GetCooldownSeconds());
+                    await recorder.RecordMeasurementChainAsync(
+                        c,
+                        ProactiveEventTypes.MeasurementChainDisconnected,
+                        health.State,
+                        dedupKey,
+                        health.UpdatedAt,
+                        now >= health.UpdatedAt ? now : health.UpdatedAt,
+                        $"health-{source.Id:N}",
+                        new
+                        {
+                            health.State,
+                            health.FailureCode,
+                            health.ReconnectCount,
+                            health.UpdatedAt
+                        },
+                        ct);
+                }
+            }
+        }
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
     }
