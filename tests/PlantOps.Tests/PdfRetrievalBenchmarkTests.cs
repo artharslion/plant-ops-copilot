@@ -49,16 +49,16 @@ public sealed class PdfRetrievalBenchmarkTests
         var generalDocId = Guid.NewGuid();
         var versionId = Guid.NewGuid();
 
-        var concepts = DocumentSearchScoring.ExpandQuery(DocumentSearchScoring.ExtractQueryTerms("泵轴承温升"));
+        var concepts = DocumentSearchScoring.ExpandQuery(DocumentSearchScoring.ExtractQueryTerms("离心泵轴承温升"));
         var assetScore = DocumentSearchScoring.ScoreChunk(
             concepts,
-            "P-101 Cooling Pump Bearing SOP",
+            "P-101 Cooling Pump Bearing Temperature SOP",
             "1. Bearing Temperature",
             "Inspect bearing oil level when temperature rises.",
             isAssetSpecific: true);
         var generalScore = DocumentSearchScoring.ScoreChunk(
             concepts,
-            "Plant Bearing Temperature Guide",
+            "Plant Cooling Pump Bearing Temperature Guide",
             "1. Bearing Temperature",
             "Inspect bearing oil level when temperature rises.",
             isAssetSpecific: false);
@@ -100,6 +100,22 @@ public sealed class PdfRetrievalBenchmarkTests
         Assert.DoesNotContain(ranked, x => x.Ordinal == 1);
         Assert.Contains(ranked, x => x.DocumentId == generalDocId);
         Assert.Equal(2, ranked.Count(x => x.DocumentId == assetDocId));
+
+        // CJK compound SubTerms reward verbatim subterm splits above synonym-only matches while exact compound remains highest.
+        var compoundConcepts = DocumentSearchScoring.ExpandQuery(DocumentSearchScoring.ExtractQueryTerms("轴承温升"));
+        var exactCompound = DocumentSearchScoring.ScoreChunk(compoundConcepts, "Manual", "Check", "排查轴承温升异常。", isAssetSpecific: false).Score;
+        var splitVerbatim = DocumentSearchScoring.ScoreChunk(compoundConcepts, "Manual", "Check", "检查轴承状态，关注温升趋势。", isAssetSpecific: false).Score;
+        var mixedSubTerm = DocumentSearchScoring.ScoreChunk(compoundConcepts, "Manual", "Check", "检查轴承状态，关注温度升高。", isAssetSpecific: false).Score;
+        var pureSynonym = DocumentSearchScoring.ScoreChunk(compoundConcepts, "Manual", "Check", "检查轴瓦状态，关注温度升高。", isAssetSpecific: false).Score;
+        Assert.True(exactCompound > splitVerbatim);
+        Assert.True(splitVerbatim > mixedSubTerm);
+        Assert.True(mixedSubTerm > pureSynonym);
+        Assert.True(pureSynonym > 0);
+
+        // Removing overly broad single-char "泵" avoids false hits for unrelated pumps when querying centrifugal pumps.
+        var centrifugalConcepts = DocumentSearchScoring.ExpandQuery(DocumentSearchScoring.ExtractQueryTerms("离心泵"));
+        Assert.Equal(0, DocumentSearchScoring.ScoreChunk(centrifugalConcepts, "Vacuum SOP", "1. Vacuum", "检查真空泵密封与润滑油泵压力。", isAssetSpecific: false).Score);
+        Assert.True(DocumentSearchScoring.ScoreChunk(centrifugalConcepts, "Pump SOP", "1. Centrifugal", "Inspect centrifugal casing.", isAssetSpecific: false).Score > 0);
     }
 
     [Fact]
@@ -119,11 +135,17 @@ public sealed class PdfRetrievalBenchmarkTests
         Assert.Equal(fullParagraph, Assert.Single(normalDoc.Facts));
         Assert.Equal(0, normalDoc.OmittedFactCount);
 
-        var tightPack = InvestigationEvidenceProjection.Pack(evidence, 700);
-        var tightDoc = Assert.Single(tightPack, x => x.Id == "E2");
-        var tightText = Assert.Single(tightDoc.Facts);
-        Assert.Contains("Section 3 Repeat Repair Escalation", tightText, StringComparison.Ordinal);
-        Assert.Contains("完整段落请展开引用", tightText, StringComparison.Ordinal);
+        var tightPackZh = InvestigationEvidenceProjection.Pack(evidence, 700, "zh-CN");
+        var tightDocZh = Assert.Single(tightPackZh, x => x.Id == "E2");
+        var tightTextZh = Assert.Single(tightDocZh.Facts);
+        Assert.Contains("Section 3 Repeat Repair Escalation", tightTextZh, StringComparison.Ordinal);
+        Assert.Contains("完整段落请展开引用", tightTextZh, StringComparison.Ordinal);
+
+        var tightPackEn = InvestigationEvidenceProjection.Pack(evidence, 700, "en");
+        var tightDocEn = Assert.Single(tightPackEn, x => x.Id == "E2");
+        var tightTextEn = Assert.Single(tightDocEn.Facts);
+        Assert.Contains("expand citation for full paragraph", tightTextEn, StringComparison.Ordinal);
+        Assert.DoesNotContain("完整段落", tightTextEn, StringComparison.Ordinal);
     }
 
     [Fact]

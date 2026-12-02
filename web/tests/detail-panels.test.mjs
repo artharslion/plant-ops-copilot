@@ -366,9 +366,137 @@ test('expanded PDF evidence downloads via authorized document route with page me
   await state.expand('E12')
   assert.equal(state.expanded.documentLocation.startPage, 3)
   await state.downloadExpandedDocument(state.expanded)
+  await state.downloadExpandedDocument({
+    id: 'E13',
+    title: 'MD Manual · 版本 1 · Guide · 行 1–3',
+    documentLocation: {
+      versionNumber: 1,
+      parserVersion: 'text-v1',
+      downloadPath: `/api/v1/documents/${docId}/versions/1/download`,
+    },
+  })
   assert.deepEqual(globalThis.panelHarness.downloads, [
     [`/documents/${docId}/versions/2/download`, 'Pump OEM PDF-v2.pdf'],
+    [`/documents/${docId}/versions/1/download`, 'MD Manual-v1'],
   ])
+})
+
+test('DocumentPanel displays indexErrorCode messages, supports manual reindex, and resolveDownloadFileName handles headers', async (t) => {
+  const docId = '22222222-2222-2222-2222-222222222222'
+  const calls = []
+  const state = await mount(
+    t,
+    'DocumentPanel',
+    { plantId: 'plant-1' },
+    async (path, method = 'GET', body) => {
+      calls.push({ path, method, body })
+      if (path.startsWith('/documents?')) {
+        return {
+          items: [
+            {
+              id: docId,
+              plantId: 'plant-1',
+              title: 'Legacy SOP',
+              visibility: 'PlantReaders',
+              allowedRoles: [],
+              version: 4,
+            },
+          ],
+          nextCursor: null,
+        }
+      }
+      if (path === `/documents/${docId}/reindex`) {
+        return {
+          id: docId,
+          plantId: 'plant-1',
+          title: 'Legacy SOP',
+          visibility: 'PlantReaders',
+          allowedRoles: [],
+          version: 5,
+        }
+      }
+      if (path === `/documents/${docId}`) {
+        return {
+          id: docId,
+          plantId: 'plant-1',
+          title: 'Legacy SOP',
+          visibility: 'PlantReaders',
+          allowedRoles: [],
+          version: 5,
+        }
+      }
+      if (path === `/documents/${docId}/versions`) {
+        return [
+          {
+            id: 'v-1',
+            versionNumber: 1,
+            fileName: 'legacy.pdf',
+            mediaType: 'application/pdf',
+            status: 'Published',
+            indexStatus: 'Pending',
+          },
+        ]
+      }
+      return []
+    },
+  )
+
+  assert.match(state.indexErrorLabel('EncryptedPdf'), /加密/)
+  assert.match(state.indexErrorLabel('PageLimitExceeded'), /100 页/)
+  assert.equal(
+    state.canReindex({
+      mediaType: 'application/pdf',
+      indexStatus: 'NeedsText',
+    }),
+    true,
+  )
+  assert.equal(
+    state.canReindex({
+      mediaType: 'application/pdf',
+      indexStatus: 'Ready',
+    }),
+    false,
+  )
+
+  state.selected = {
+    id: docId,
+    plantId: 'plant-1',
+    title: 'Legacy SOP',
+    visibility: 'PlantReaders',
+    allowedRoles: [],
+    version: 4,
+  }
+  await state.action('reindex', 1)
+  const reindexCall = calls.find((x) => x.path === `/documents/${docId}/reindex`)
+  assert.ok(reindexCall)
+  assert.equal(reindexCall.method, 'POST')
+  assert.deepEqual(reindexCall.body, { version: 4, versionNumber: 1 })
+
+  const { transpile, withI18n } = await import('./i18n-loader.mjs')
+  const apiSource = await fs.readFile(new URL('../src/api.ts', import.meta.url), 'utf8')
+  const apiUrl = `data:text/javascript;base64,${Buffer.from(withI18n(transpile(apiSource))).toString('base64')}`
+  const { resolveDownloadFileName } = await import(apiUrl)
+  assert.equal(
+    resolveDownloadFileName(
+      `attachment; filename="fallback.txt"; filename*=UTF-8''%E6%B5%8B%E8%AF%95%E6%89%8B%E5%86%8C.md`,
+      'text/markdown',
+      'MD Manual-v1',
+    ),
+    '测试手册.md',
+  )
+  assert.equal(
+    resolveDownloadFileName(
+      'attachment; filename="../dir/sop.md"',
+      'text/markdown',
+      'MD Manual-v1',
+    ),
+    'sop.md',
+  )
+  assert.equal(
+    resolveDownloadFileName(null, 'text/markdown; charset=utf-8', 'MD Manual-v1'),
+    'MD Manual-v1.md',
+  )
+  assert.equal(resolveDownloadFileName(null, 'application/pdf', 'Pump-v2.pdf'), 'Pump-v2.pdf')
 })
 
 test('investigation usage distinguishes legacy, simulated, reported and unknown totals', async (t) => {

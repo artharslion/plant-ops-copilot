@@ -20,6 +20,12 @@ An authorized run can include `runRecord`. A null record indicates that a histor
 
 A completed document lookup from the built-in search service records a `document-search` diagnostic. Its `rankingVersion` (`asset-weighted-synonym-v2` for current built-in runs) identifies same-asset priority, title/section weighting, controlled Chinese/English synonym expansion, within-document chunk deduplication, and multi-document diversity before backfill across chunk text, section and title. Its `eligibleParserVersion` identifies the parser versions eligible for the search (for example `text-v1,pdf-v1`), including searches with no matches. The existing read-tool trace holds the outcome, arguments and evidence IDs. A cached read reuses an earlier lookup. Older runs and search implementations that supply no policy have no such entry.
 
+For background PDF indexing (`DocumentIndexingService` / `PdfPigDocumentParser`):
+
+- Transient `IOException` storage read failures keep the version in `Processing` with `IndexErrorCode = StorageUnavailable` and exponential backoff (`IndexLeaseUntil`) up to `Knowledge:Pdf:MaximumAttempts`; persistent storage failures finalize as terminal `Unavailable` (`StorageUnavailable`) rather than `LeaseExpired`.
+- Known boundary: `PdfDocument.Open` and synchronous single-page `ContentOrderTextExtractor.GetText` do not accept a `CancellationToken`, so `MaximumParseDurationSeconds` timeout cancellation takes effect between pages.
+- Historical PDF versions uploaded before P7.1 (`MediaType = 'application/pdf'`, `IndexStatus = 'NeedsText'`, `ParserVersion IS NULL`) are not automatically re-queued; trigger reindexing per version via `POST /api/v1/documents/{id}/reindex` (or run a deliberate one-time backfill against that predicate when upgrading an existing store).
+
 A prepared frame or `reservedAttempts` records a local step. Use dispatch and response diagnostics when checking which attempts reached the transport. A digest verifies a matching capture when available. It cannot reproduce request contents.
 
 New active-engine `tool-decision` events record `Selected` with allowlisted tool names, or `NoToolCalls`, after a parsed completion and before authorization, argument validation and execution. Unknown names become `unrecognized`; arguments, call IDs and answer text are excluded. Selection does not prove a successful read. `NoToolCalls` does not establish a valid final answer. These additive diagnostics do not change the v3.17 prompt or model request.

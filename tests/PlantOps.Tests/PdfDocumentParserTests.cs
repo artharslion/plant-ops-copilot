@@ -135,4 +135,34 @@ public sealed class PdfDocumentParserTests
         Assert.Equal("ChunkLimitExceeded", chunkLimited.ErrorCode);
         Assert.Empty(chunkLimited.Chunks);
     }
+
+    [Fact]
+    public void SmallChunkLimitClampsAboveSurrogatePairLengthAndHandlesSurrogatePairsWithoutLooping()
+    {
+        Assert.Equal(PdfPigDocumentParser.MinimumChunkCharacters, PdfPigDocumentParser.ResolveMaximumChunkCharacters(1));
+        Assert.Equal(PdfPigDocumentParser.MinimumChunkCharacters, PdfPigDocumentParser.ResolveMaximumChunkCharacters(0));
+        Assert.Equal(128, PdfPigDocumentParser.ResolveMaximumChunkCharacters(128));
+
+        var chunks = PdfPigDocumentParser.BuildChunks(
+            [(1, 1, "🔧😀🔧😀Pump seal inspection")],
+            [],
+            PdfPigDocumentParser.ResolveMaximumChunkCharacters(1),
+            16,
+            out var exceeded);
+
+        Assert.False(exceeded);
+        Assert.NotEmpty(chunks);
+        Assert.Contains("Pump seal inspection", string.Concat(chunks.Select(x => x.Text)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MalformedStreamStructuresFailCleanlyAsCorruptedPdf()
+    {
+        var malformed = "%PDF-1.4\n1 0 obj << /Length 99999 >> stream\n\x01\x02\x03\nendstream\nendobj\nxref\n0 2\n0000000000 65535 f \n0000000009 00000 n \ntrailer << /Size 2 /Root 99 0 R >>\nstartxref\n80\n%%EOF";
+        var parsed = new PdfPigDocumentParser().Parse("malformed-stream.pdf", "application/pdf", Encoding.ASCII.GetBytes(malformed));
+
+        Assert.Equal("Failed", parsed.Status);
+        Assert.Equal("CorruptedPdf", parsed.ErrorCode);
+        Assert.Empty(parsed.Chunks);
+    }
 }

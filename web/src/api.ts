@@ -56,6 +56,52 @@ export async function request<T>(path: string, method = 'GET', body?: unknown): 
   }
   return response.status === 204 ? (undefined as T) : ((await response.json()) as T)
 }
+function sanitizeFileName(raw: string): string {
+  const segment = raw.split(/[\\/]/).pop() ?? ''
+  return [...segment]
+    .filter((ch) => {
+      const code = ch.charCodeAt(0)
+      return code >= 0x20 && code !== 0x7f
+    })
+    .join('')
+    .trim()
+}
+export function resolveDownloadFileName(
+  contentDisposition: string | null,
+  contentType: string | null,
+  fallbackFileName: string,
+): string {
+  if (contentDisposition) {
+    const extMatch = contentDisposition.match(/filename\*\s*=\s*(?:UTF-8''|[^']*''?)([^;\r\n]+)/i)
+    if (extMatch) {
+      try {
+        const decoded = sanitizeFileName(
+          decodeURIComponent(extMatch[1].trim().replace(/^"|"$/g, '')),
+        )
+        if (decoded) return decoded
+      } catch {
+        // Fall through to plain filename or fallback.
+      }
+    }
+    const plainMatch = contentDisposition.match(/filename\s*=\s*(?:"([^"]+)"|([^;\r\n]+))/i)
+    if (plainMatch) {
+      const plain = sanitizeFileName((plainMatch[1] ?? plainMatch[2] ?? '').trim())
+      if (plain) return plain
+    }
+  }
+  const fallback = sanitizeFileName(fallbackFileName) || 'document'
+  if (/\.[a-z0-9]{1,8}$/i.test(fallback)) return fallback
+  const media = (contentType ?? '').split(';')[0].trim().toLowerCase()
+  const ext =
+    media === 'application/pdf'
+      ? '.pdf'
+      : media === 'text/markdown'
+        ? '.md'
+        : media === 'text/plain'
+          ? '.txt'
+          : ''
+  return `${fallback}${ext}`
+}
 export async function downloadDocument(path: string, fileName: string) {
   let response: Response
   try {
@@ -76,7 +122,11 @@ export async function downloadDocument(path: string, fileName: string) {
   const url = URL.createObjectURL(await response.blob()),
     link = document.createElement('a')
   link.href = url
-  link.download = fileName
+  link.download = resolveDownloadFileName(
+    response.headers.get('content-disposition'),
+    response.headers.get('content-type'),
+    fileName,
+  )
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 30000)
 }

@@ -13,9 +13,13 @@ namespace PlantOps.Infrastructure.Knowledge;
 
 public sealed partial class PdfPigDocumentParser : IPdfDocumentParser
 {
+    internal const int MinimumChunkCharacters = 16;
     private const int MaximumSectionCharacters = 400;
     private const int PreferredFlushCharacters = 400;
     private readonly PdfParsingOptions _options;
+
+    internal static int ResolveMaximumChunkCharacters(int configured) =>
+        Math.Clamp(configured, MinimumChunkCharacters, PdfParsingOptions.DefaultMaximumChunkCharacters);
 
     public PdfPigDocumentParser(IOptions<PdfParsingOptions>? options = null)
     {
@@ -48,6 +52,8 @@ public sealed partial class PdfPigDocumentParser : IPdfDocumentParser
         timeoutCts.CancelAfter(TimeSpan.FromSeconds(Math.Max(1, _options.MaximumParseDurationSeconds)));
         var linkedToken = timeoutCts.Token;
 
+        // Known boundary: PdfDocument.Open and synchronous single-page ContentOrderTextExtractor.GetText
+        // do not accept a CancellationToken, so timeout cancellation takes effect between pages.
         try
         {
             using var document = PdfDocument.Open(content, new ParsingOptions { SkipMissingFonts = true });
@@ -86,7 +92,7 @@ public sealed partial class PdfPigDocumentParser : IPdfDocumentParser
                 }
             }
 
-            var maxChunkCharacters = Math.Clamp(_options.MaximumChunkCharacters, 1, PdfParsingOptions.DefaultMaximumChunkCharacters);
+            var maxChunkCharacters = ResolveMaximumChunkCharacters(_options.MaximumChunkCharacters);
             var maxChunks = Math.Clamp(_options.MaximumChunks, 1, PdfParsingOptions.DefaultMaximumChunks);
             var chunks = BuildChunks(lines, bookmarkSections, maxChunkCharacters, maxChunks, out var exceededChunks);
             if (exceededChunks)
@@ -109,13 +115,24 @@ public sealed partial class PdfPigDocumentParser : IPdfDocumentParser
         {
             return new("NeedsText", [], ErrorCode: "EncryptedPdf");
         }
-        catch (Exception ex) when (ex is PdfDocumentFormatException or InvalidOperationException or ArgumentException or FormatException or IOException or EndOfStreamException)
+        catch (Exception ex) when (ex is PdfDocumentFormatException
+            or InvalidOperationException
+            or ArgumentException
+            or FormatException
+            or IOException
+            or EndOfStreamException
+            or NotSupportedException
+            or KeyNotFoundException
+            or InvalidCastException
+            or IndexOutOfRangeException
+            or NullReferenceException
+            or OverflowException)
         {
             return new("Failed", [], ErrorCode: "CorruptedPdf");
         }
     }
 
-    private static List<ParsedDocumentChunk> BuildChunks(
+    internal static List<ParsedDocumentChunk> BuildChunks(
         List<(int PhysicalPage, int GlobalLine, string Text)> lines,
         Dictionary<int, string> bookmarkSections,
         int maxChunkCharacters,

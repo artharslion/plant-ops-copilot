@@ -21,7 +21,7 @@ public static partial class DocumentSearchScoring
         ["液位", "料位", "冒罐", "溢流", "高液位", "level", "tank", "overfill", "overflow"],
         ["压力", "超压", "压差", "安全阀", "泄压", "pressure", "overpressure", "differential pressure", "relief"],
         ["漂移", "零点漂移", "校准", "标定", "卡涩", "卡死", "失准", "变送器", "传感器", "仪表", "drift", "calibration", "stuck", "transmitter", "sensor", "instrument"],
-        ["离心泵", "水泵", "冷却泵", "泵", "叶轮", "泵壳", "pump", "pumps", "centrifugal", "impeller", "casing"],
+        ["离心泵", "水泵", "冷却泵", "给水泵", "循环泵", "叶轮", "泵壳", "pump", "pumps", "centrifugal", "impeller", "casing"],
         ["风机", "鼓风机", "引风机", "fan", "blower"],
         ["阀门", "调节阀", "切断阀", "排出阀", "吸入阀", "valve", "valves", "isolation valve"],
         ["冷却", "冷却水", "散热", "换热", "cooling", "coolant", "heat transfer", "heat exchanger"],
@@ -115,31 +115,20 @@ public static partial class DocumentSearchScoring
                 lexicalScore += exactTextCount >= 2 ? 3 : 2;
             }
 
+            var isCompound = concept.SubTerms.Length > 0;
             foreach (var groupIndex in concept.GroupIndexes)
             {
                 var group = SynonymGroups[groupIndex];
-                var synTitle = !exactTitle && ContainsAnySynonym(documentTitle, group);
-                var synSection = !exactSection && ContainsAnySynonym(chunkSection, group);
-                var synText = !exactText && ContainsAnySynonym(chunkText, group);
+                var groupSubTerms = isCompound
+                    ? concept.SubTerms.Where(s => group.Contains(s, StringComparer.OrdinalIgnoreCase)).ToArray()
+                    : Array.Empty<string>();
 
-                if (synTitle)
-                {
-                    lexicalScore += 3;
-                    titleSectionHits++;
-                }
+                var hitTitle = ScoreGroupField(documentTitle, exactTitle, isCompound, group, groupSubTerms, 4, 3, ref lexicalScore, ref titleSectionHits);
+                var hitSection = ScoreGroupField(chunkSection, exactSection, isCompound, group, groupSubTerms, 3, 2, ref lexicalScore, ref titleSectionHits);
+                var noHeadingHit = 0;
+                var hitText = ScoreGroupField(chunkText, exactText, isCompound, group, groupSubTerms, 2, 1, ref lexicalScore, ref noHeadingHit);
 
-                if (synSection)
-                {
-                    lexicalScore += 2;
-                    titleSectionHits++;
-                }
-
-                if (synText)
-                {
-                    lexicalScore += 1;
-                }
-
-                if (synTitle || synSection || synText)
+                if (hitTitle || hitSection || hitText)
                 {
                     matchedAnyField = true;
                 }
@@ -215,6 +204,42 @@ public static partial class DocumentSearchScoring
 
         return selected;
     }
+
+    private static bool ScoreGroupField(
+        string field,
+        bool exactHit,
+        bool isCompound,
+        string[] group,
+        string[] groupSubTerms,
+        int subTermWeight,
+        int synonymWeight,
+        ref int lexicalScore,
+        ref int headingHits)
+    {
+        if (exactHit && !isCompound)
+        {
+            return false;
+        }
+
+        if (groupSubTerms.Length > 0 && ContainsAnyVerbatim(field, groupSubTerms))
+        {
+            lexicalScore += subTermWeight;
+            headingHits++;
+            return true;
+        }
+
+        if (!exactHit && ContainsAnySynonym(field, group))
+        {
+            lexicalScore += synonymWeight;
+            headingHits++;
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool ContainsAnyVerbatim(string field, string[] terms) =>
+        terms.Any(term => ContainsVerbatim(field, term));
 
     private static bool ContainsVerbatim(string field, string term) =>
         !string.IsNullOrEmpty(field) && field.Contains(term, StringComparison.OrdinalIgnoreCase);

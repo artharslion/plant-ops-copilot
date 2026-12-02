@@ -29,6 +29,8 @@ public interface IDocumentService
 
     Task<DocumentDto> PublishAsync(Actor actor, Guid id, PublishDocument input, bool withdraw);
 
+    Task<DocumentDto> ReindexAsync(Actor actor, Guid id, PublishDocument input);
+
     Task<DocumentFile> DownloadAsync(Actor actor, Guid id, int version);
 }
 

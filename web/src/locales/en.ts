@@ -292,6 +292,30 @@ export default {
     'Text chunks for older documents will be generated during authorized queries.',
   '资料为空、超出解析上限或暂不可解析，未纳入证据查询。':
     'This document is empty, exceeds parsing limits, or cannot currently be parsed. It is excluded from evidence queries.',
+  'PDF 已加密，请先解密后再上传文本版本。':
+    'This PDF is encrypted. Decrypt it before uploading a searchable version.',
+  '未提取到可用文本层（如空白页、纯扫描件或非 PDF 文件）。':
+    'No extractable text layer was found (such as blank pages, image-only scans, or non-PDF files).',
+  'PDF 页数超过索引上限（最多 100 页）。':
+    'PDF page count exceeds the indexing limit (maximum 100 pages).',
+  '提取文本体积超过索引上限（最多 1 MiB）。':
+    'Extracted text size exceeds the indexing limit (maximum 1 MiB).',
+  '切分片段数超过索引上限（最多 512 段）。':
+    'Chunk count exceeds the indexing limit (maximum 512 chunks).',
+  '文件体积超过解析上限。': 'File size exceeds the parsing limit.',
+  'PDF 解析超时，请精简或拆分文件后重试。':
+    'PDF parsing timed out. Simplify or split the file and retry.',
+  'PDF 文件结构损坏或格式不受支持。': 'The PDF structure is corrupted or unsupported.',
+  '存储文件哈希或大小与上传记录不一致。':
+    'The stored file hash or size does not match the upload record.',
+  '存储文件暂时不可读，可稍后重新索引。':
+    'The stored file is temporarily unreadable. Try reindexing later.',
+  '后台索引多次超时或重试耗尽。': 'Background indexing timed out or exhausted retries.',
+  '文件类型或扩展名不支持 PDF 文本解析。':
+    'File media type or extension is unsupported for PDF text parsing.',
+  '错误代码：{0}': 'Error code: {0}',
+  '原因：': 'Reason: ',
+  '重新索引 PDF': 'Reindex PDF',
   下载版本: 'Download version',
   发布版本: 'Publish version',
   撤回版本: 'Withdraw version',

@@ -12,7 +12,7 @@ internal static class InvestigationEvidenceProjection
 
     internal sealed record Item(string Id, string Kind, string[] Facts, int OmittedFactCount, InvestigationEvidenceState? State);
 
-    public static Item[] Pack(IReadOnlyList<InvestigationEvidence> evidence, int maximumBytes)
+    public static Item[] Pack(IReadOnlyList<InvestigationEvidence> evidence, int maximumBytes, string language = "zh-CN")
     {
         var latestPoints = evidence.Where(x => x.PointStatus != null).GroupBy(x => x.ResourceId)
             .Select(x => x.Last().Id).ToHashSet(StringComparer.Ordinal);
@@ -65,7 +65,7 @@ internal static class InvestigationEvidenceProjection
             if (ProjectedBytes(result) > maximumBytes)
             {
                 if (before.Kind == "Document" && before.Facts.Length == 0
-                    && FitBoundedDocumentExcerpt(result, candidate.index, before, candidate.fact, maximumBytes) is { } fitted)
+                    && FitBoundedDocumentExcerpt(result, candidate.index, before, candidate.fact, maximumBytes, language) is { } fitted)
                 {
                     result[candidate.index] = fitted;
                 }
@@ -82,9 +82,11 @@ internal static class InvestigationEvidenceProjection
     private static int ProjectedBytes(Item[] result) =>
         Encoding.UTF8.GetByteCount(JsonSerializer.Serialize(result.Where(item => item.Facts.Length > 0), Json));
 
-    private static Item? FitBoundedDocumentExcerpt(Item[] result, int index, Item before, string fullText, int maximumBytes)
+    private static Item? FitBoundedDocumentExcerpt(Item[] result, int index, Item before, string fullText, int maximumBytes, string language)
     {
-        const string suffix = "… [完整段落请展开引用]";
+        var suffix = string.Equals(language, "en", StringComparison.OrdinalIgnoreCase)
+            ? "… [expand citation for full paragraph]"
+            : "… [完整段落请展开引用]";
         const int minimumChars = 120;
         if (fullText.Length <= minimumChars)
         {

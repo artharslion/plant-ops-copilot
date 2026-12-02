@@ -87,7 +87,7 @@ public sealed class DocumentIndexingService : IDocumentIndexingService
             claimedAttempts = version.IndexAttempts;
         }
 
-        var parsed = await ParseSourceAsync(fileName, mediaType, storageKey, expectedSha256, sizeBytes, cancellationToken);
+        var outcome = await ParseSourceAsync(fileName, mediaType, storageKey, expectedSha256, sizeBytes, cancellationToken);
 
         _db.ChangeTracker.Clear();
         await using var finalizeTx = await _db.Database.BeginTransactionAsync(cancellationToken);
@@ -104,7 +104,26 @@ public sealed class DocumentIndexingService : IDocumentIndexingService
             return true;
         }
 
+        var nowFinalize = _clock.GetUtcNow();
         var parserVersion = _pdfParser.ParserVersion;
+        var parsed = outcome.Document;
+        var maxAttempts = Math.Max(1, _options.MaximumAttempts);
+        if (outcome.IsTransient && claimedAttempts < maxAttempts)
+        {
+            var baseDelay = Math.Max(1, _options.TransientRetryDelaySeconds);
+            var backoffSeconds = Math.Min(Math.Max(1, _options.LeaseDurationSeconds), baseDelay * (1 << Math.Min(claimedAttempts - 1, 4)));
+            current.IndexStatus = "Processing";
+            current.IndexErrorCode = parsed.ErrorCode;
+            current.IndexLeaseUntil = nowFinalize.AddSeconds(backoffSeconds);
+            await _db.SaveChangesAsync(cancellationToken);
+            await finalizeTx.CommitAsync(cancellationToken);
+            _db.ChangeTracker.Clear();
+            _logger?.LogWarning(
+                "PDF indexing transient storage error; scheduling retry: versionId={VersionId}; attempts={Attempts}; backoffSeconds={BackoffSeconds}",
+                current.Id, claimedAttempts, backoffSeconds);
+            return true;
+        }
+
         if (parsed.Status == "Ready")
         {
             await _db.DocumentChunks
@@ -144,14 +163,16 @@ public sealed class DocumentIndexingService : IDocumentIndexingService
         }
 
         current.IndexLeaseUntil = null;
-        current.IndexedAt = _clock.GetUtcNow();
+        current.IndexedAt = nowFinalize;
         await _db.SaveChangesAsync(cancellationToken);
         await finalizeTx.CommitAsync(cancellationToken);
         _db.ChangeTracker.Clear();
         return true;
     }
 
-    private async Task<ParsedDocument> ParseSourceAsync(
+    private sealed record ParseAttemptResult(ParsedDocument Document, bool IsTransient);
+
+    private async Task<ParseAttemptResult> ParseSourceAsync(
         string fileName,
         string mediaType,
         string storageKey,
@@ -161,12 +182,12 @@ public sealed class DocumentIndexingService : IDocumentIndexingService
     {
         if (sizeBytes <= 0)
         {
-            return new("NeedsText", [], ErrorCode: "NoExtractableText");
+            return new(new("NeedsText", [], ErrorCode: "NoExtractableText"), false);
         }
 
         if (sizeBytes > _options.MaximumFileBytes)
         {
-            return new("TooLarge", [], ErrorCode: "FileTooLarge");
+            return new(new("TooLarge", [], ErrorCode: "FileTooLarge"), false);
         }
 
         byte[] bytes;
@@ -176,18 +197,18 @@ public sealed class DocumentIndexingService : IDocumentIndexingService
         }
         catch (IOException)
         {
-            return new("Unavailable", [], ErrorCode: "StorageUnavailable");
+            return new(new("Unavailable", [], ErrorCode: "StorageUnavailable"), true);
         }
         catch (UnauthorizedAccessException)
         {
-            return new("Unavailable", [], ErrorCode: "StorageUnavailable");
+            return new(new("Unavailable", [], ErrorCode: "StorageUnavailable"), false);
         }
 
         if (bytes.LongLength != sizeBytes || !string.Equals(Convert.ToHexStringLower(SHA256.HashData(bytes)), expectedSha256, StringComparison.Ordinal))
         {
-            return new("SourceMismatch", [], ErrorCode: "SourceMismatch");
+            return new(new("SourceMismatch", [], ErrorCode: "SourceMismatch"), false);
         }
 
-        return _pdfParser.Parse(fileName, mediaType, bytes, cancellationToken);
+        return new(_pdfParser.Parse(fileName, mediaType, bytes, cancellationToken), false);
     }
 }

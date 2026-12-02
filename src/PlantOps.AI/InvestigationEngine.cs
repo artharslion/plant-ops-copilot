@@ -12,6 +12,8 @@ public sealed class InvestigationEngine(ILlmGateway gateway, IOptions<AiOptions>
     ILogger<InvestigationEngine>? logger = null) : IInvestigationEngine
 {
     public const string PromptVersion = "investigation-advice-v3.21";
+    private const int CompactFallbackInputBytes = 2048;
+    private const int ToolEvidenceReserveInputBytes = 2400;
 
     public static void ValidateTool(string name, JsonElement arguments) => InvestigationToolPolicy.Validate(name, arguments);
 
@@ -157,8 +159,8 @@ public sealed class InvestigationEngine(ILlmGateway gateway, IOptions<AiOptions>
             int inputReservation;
             while (true)
             {
-                var packed = InvestigationEvidenceProjection.Pack(ledger, inputLimit);
-                var includeTrendDetails = inputLimit >= 2048;
+                var packed = InvestigationEvidenceProjection.Pack(ledger, inputLimit, language);
+                var includeTrendDetails = inputLimit >= CompactFallbackInputBytes;
                 var compact = trendLimit < trendOrder.Length;
                 var retainedTrends = trendOrder.Take(trendLimit).ToHashSet(StringComparer.Ordinal);
                 var evidenceContext = packed.Select(x =>
@@ -283,7 +285,7 @@ public sealed class InvestigationEngine(ILlmGateway gateway, IOptions<AiOptions>
                         && packed.All(x => x.Kind is not ("Document" or "Maintenance" or "AlarmHistory") || x.Facts.Length == 0))
                     {
                         trendLimit--;
-                        inputLimit = 2400;
+                        inputLimit = Math.Max(inputLimit, ToolEvidenceReserveInputBytes);
                         continue;
                     }
                     if (compact)
@@ -306,7 +308,7 @@ public sealed class InvestigationEngine(ILlmGateway gateway, IOptions<AiOptions>
                         toolAvailability = "ToolFrameTooLarge";
                         toolRequestReservation = inputReservation;
                         available = [];
-                        inputLimit = 2048;
+                        inputLimit = CompactFallbackInputBytes;
                         continue;
                     }
                     if (trendLimit > 0)
@@ -314,7 +316,7 @@ public sealed class InvestigationEngine(ILlmGateway gateway, IOptions<AiOptions>
                         // Preserve current snapshots and ordered quality warnings. The least
                         // relevant optional trend is still available in the frozen ledger.
                         trendLimit--;
-                        inputLimit = 2048;
+                        inputLimit = CompactFallbackInputBytes;
                         continue;
                     }
                     logger?.LogWarning("AI advice input budget exceeded: requiredBytes={Required}; remaining={Remaining}; evidence={Count}",
@@ -333,11 +335,11 @@ public sealed class InvestigationEngine(ILlmGateway gateway, IOptions<AiOptions>
                 }
 
                 var nextInputLimit = Math.Max(256, inputLimit - excess - 128);
-                if (hasToolTextEvidence && trendLimit > 2 && nextInputLimit < 2400)
+                if (hasToolTextEvidence && trendLimit > 2 && nextInputLimit < ToolEvidenceReserveInputBytes)
                 {
                     // Drop optional related-point trends before starving tool-retrieved procedures or history.
                     trendLimit--;
-                    inputLimit = 2400;
+                    inputLimit = ToolEvidenceReserveInputBytes;
                     continue;
                 }
 

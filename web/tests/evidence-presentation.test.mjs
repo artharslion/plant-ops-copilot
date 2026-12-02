@@ -165,6 +165,10 @@ test('trend, sample, assessment and point facts preserve identifiers, precision,
       'DataQuality',
       '触发事件窗口；点位 TEMPERATURE；[2026-10-27T03:17:00Z, 2026-10-27T03:18:00Z)；类型：低质量（Bad/Uncertain）；与事件区间重叠（分钟级定位）。质量缺失不能单独支持传感器或通信故障判断。',
     ],
+    [
+      'Maintenance',
+      '维护记录 WO-001：Inspect seal；状态为 Closed；创建时间 2026-10-27T03:00:00Z；完成时间 未记录；关闭时间 未记录；关联告警 未关联；处理结果摘录：未记录。',
+    ],
   ]
   for (const [kind, fact] of cases)
     assert.doesNotMatch(formatEvidenceFact(fact, kind), /\p{Script=Han}/u, fact)
@@ -173,4 +177,15 @@ test('trend, sample, assessment and point facts preserve identifiers, precision,
     /minimum: 4\.125 mm\/s; maximum: 12\.6 mm\/s; trusted samples: 59/,
   )
   assert.match(formatEvidenceFact(cases[4][1], 'DataQuality'), /start inclusive, end exclusive/)
+  assert.match(
+    formatEvidenceFact(cases[5][1], 'Maintenance'),
+    /completed at: Not recorded; closed at: Not recorded; linked alarm: Unlinked; outcome excerpt: Not recorded\./,
+  )
+  assert.match(
+    formatEvidenceFact(
+      '维护记录 WO-002：Pump seal；状态为 Closed；创建时间 2026-10-27T03:00:00Z；完成时间 2026-10-27T04:00:00Z；关闭时间 2026-10-27T05:00:00Z；关联告警 a1；处理结果摘录：Replaced packing ring。',
+      'Maintenance',
+    ),
+    /outcome excerpt: Replaced packing ring\./,
+  )
 })

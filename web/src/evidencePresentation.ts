@@ -246,7 +246,7 @@ templates(
     [
       '维护记录 {0}：{1}；状态为 {2}；创建时间 {3}；完成时间 {4}；关闭时间 {5}；关联告警 {6}；处理结果摘录：{7}。',
       'Maintenance record {0}: {1}; status: {2}; created at: {3}; completed at: {4}; closed at: {5}; linked alarm: {6}; outcome excerpt: {7}.',
-      [4, 5, 6],
+      [4, 5, 6, 7],
     ],
     [
       '维护记录：{0}；状态为 {1}；处理结果摘录：{2}。',

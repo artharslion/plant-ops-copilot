@@ -337,6 +337,52 @@ public sealed partial class DocumentService(PlantOpsDbContext db, IAssetDirector
         return Dto(d);
     }
 
+    public async Task<DocumentDto> ReindexAsync(Actor actor, Guid id, PublishDocument input)
+    {
+        var d = await Load(actor, id, true);
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await Lock(d.PlantId);
+        await db.Entry(d).ReloadAsync();
+        await Load(actor, id, true);
+        Version(d, input.Version);
+        var v = await db.DocumentVersions.SingleOrDefaultAsync(x => x.DocumentId == id && x.VersionNumber == input.VersionNumber)
+            ?? throw new DirectoryException(404, "Version not found.");
+        if (!string.Equals(v.MediaType, "application/pdf", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new DirectoryException(400, "Only PDF document versions can be reindexed.");
+        }
+
+        if (v.IndexStatus == "Ready")
+        {
+            throw new DirectoryException(409, "PDF version is already indexed.");
+        }
+
+        var now = clock.GetUtcNow();
+        if (v.IndexStatus == "Pending" || (v.IndexStatus == "Processing" && !(v.IndexLeaseUntil < now)))
+        {
+            throw new DirectoryException(409, "PDF indexing is already queued or in progress.");
+        }
+
+        var before = JsonSerializer.Serialize(Dto(d));
+        var previousIndexStatus = v.IndexStatus;
+        v.IndexStatus = "Pending";
+        v.IndexAttempts = 0;
+        v.IndexLeaseUntil = null;
+        v.IndexErrorCode = null;
+        v.IndexedAt = null;
+        d.Version++;
+        Audit(actor, d, "Reindex", before, new
+        {
+            v.Id,
+            v.VersionNumber,
+            previousIndexStatus,
+            v.IndexStatus
+        });
+        await Save();
+        await tx.CommitAsync();
+        return Dto(d);
+    }
+
     public async Task<DocumentFile> DownloadAsync(Actor actor, Guid id, int version)
     {
         // Hold the same plant lock as ACL/withdraw writes until authorization and file read complete.

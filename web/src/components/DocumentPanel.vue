@@ -243,6 +243,31 @@ function editMetadata() {
   allowedRoles.value = [...selected.value.allowedRoles]
   editing.value = true
 }
+const indexErrorMessages: Record<string, () => string> = {
+  EncryptedPdf: () => t('PDF 已加密，请先解密后再上传文本版本。'),
+  NoExtractableText: () => t('未提取到可用文本层（如空白页、纯扫描件或非 PDF 文件）。'),
+  PageLimitExceeded: () => t('PDF 页数超过索引上限（最多 100 页）。'),
+  TextLimitExceeded: () => t('提取文本体积超过索引上限（最多 1 MiB）。'),
+  ChunkLimitExceeded: () => t('切分片段数超过索引上限（最多 512 段）。'),
+  FileTooLarge: () => t('文件体积超过解析上限。'),
+  ParseTimeout: () => t('PDF 解析超时，请精简或拆分文件后重试。'),
+  CorruptedPdf: () => t('PDF 文件结构损坏或格式不受支持。'),
+  SourceMismatch: () => t('存储文件哈希或大小与上传记录不一致。'),
+  StorageUnavailable: () => t('存储文件暂时不可读，可稍后重新索引。'),
+  LeaseExpired: () => t('后台索引多次超时或重试耗尽。'),
+  UnsupportedMediaType: () => t('文件类型或扩展名不支持 PDF 文本解析。'),
+}
+function indexErrorLabel(code?: string | null): string {
+  if (!code) return ''
+  return indexErrorMessages[code]?.() ?? t('错误代码：{0}', [code])
+}
+function canReindex(v: Version): boolean {
+  return (
+    !!writer.value &&
+    v.mediaType === 'application/pdf' &&
+    ['NeedsText', 'Failed', 'Unavailable', 'TooLarge', 'SourceMismatch'].includes(v.indexStatus)
+  )
+}
 function closeView() {
   if (editing.value) editing.value = false
   else closeDetail()
@@ -473,7 +498,11 @@ onUnmounted(() => {
                     : v.indexStatus === 'NotRequested'
                       ? t('旧资料将在授权查询时生成文本片段。')
                       : t('资料为空、超出解析上限或暂不可解析，未纳入证据查询。')
-            }}<br />SHA-256 {{ v.sha256 }}
+            }}<template v-if="v.indexErrorCode"
+              ><br />{{ t('原因：') }}{{ indexErrorLabel(v.indexErrorCode) }} ({{
+                v.indexErrorCode
+              }})</template
+            ><br />SHA-256 {{ v.sha256 }}
           </p>
           <div class="actions">
             <el-button
@@ -483,6 +512,12 @@ onUnmounted(() => {
               type="primary"
             >
               {{ t('下载版本') }} {{ v.versionNumber }}</el-button
+            ><el-button
+              v-if="canReindex(v)"
+              :disabled="busy"
+              @click="action('reindex', v.versionNumber)"
+            >
+              {{ t('重新索引 PDF') }} {{ v.versionNumber }}</el-button
             ><el-button
               v-if="writer && v.status === 'Draft'"
               :disabled="busy"

@@ -55,6 +55,7 @@ public static class DocumentEndpoints
         api.MapPatch("/documents/{id:guid}", (HttpContext c, IDocumentService s, Guid id, DocumentInput input) => s.ConfigureAsync(Actor(c), id, input));
         api.MapPost("/documents/{id:guid}/publish", (HttpContext c, IDocumentService s, Guid id, PublishDocument input) => s.PublishAsync(Actor(c), id, input, false));
         api.MapPost("/documents/{id:guid}/withdraw", (HttpContext c, IDocumentService s, Guid id, PublishDocument input) => s.PublishAsync(Actor(c), id, input, true));
+        api.MapPost("/documents/{id:guid}/reindex", (HttpContext c, IDocumentService s, Guid id, PublishDocument input) => s.ReindexAsync(Actor(c), id, input));
         api.MapGet("/documents/{id:guid}/versions/{version:int}/download", async (HttpContext c, IDocumentService s, Guid id, int version) =>
         {
             c.Response.Headers.CacheControl = "no-store";

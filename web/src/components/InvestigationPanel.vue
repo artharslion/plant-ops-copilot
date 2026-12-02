@@ -471,9 +471,11 @@ async function downloadExpandedDocument(item: Evidence) {
   downloadError.value = ''
   try {
     const apiPath = loc.downloadPath.replace(/^\/api\/v1/, '')
-    const ext = loc.parserVersion.startsWith('pdf') ? 'pdf' : 'txt'
     const baseName = item.title.split(' · ')[0]?.trim() || 'document'
-    await downloadDocument(apiPath, `${baseName}-v${loc.versionNumber}.${ext}`)
+    const fallbackName = loc.parserVersion.startsWith('pdf')
+      ? `${baseName}-v${loc.versionNumber}.pdf`
+      : `${baseName}-v${loc.versionNumber}`
+    await downloadDocument(apiPath, fallbackName)
   } catch (e) {
     downloadError.value = () => (e instanceof Error ? e.message : t('下载失败。'))
   } finally {

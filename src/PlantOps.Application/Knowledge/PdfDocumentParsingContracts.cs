@@ -26,6 +26,7 @@ public sealed class PdfParsingOptions
     public const int DefaultMaximumChunkCharacters = 2000;
     public const int DefaultMaximumAttempts = 3;
     public const int DefaultLeaseDurationSeconds = 60;
+    public const int DefaultTransientRetryDelaySeconds = 5;
 
     public int MaximumFileBytes { get; set; } = DefaultMaximumFileBytes;
 
@@ -42,6 +43,8 @@ public sealed class PdfParsingOptions
     public int MaximumAttempts { get; set; } = DefaultMaximumAttempts;
 
     public int LeaseDurationSeconds { get; set; } = DefaultLeaseDurationSeconds;
+
+    public int TransientRetryDelaySeconds { get; set; } = DefaultTransientRetryDelaySeconds;
 }
 
 public interface IPdfDocumentParser

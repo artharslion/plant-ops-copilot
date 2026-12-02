@@ -679,4 +679,42 @@ public sealed class InvestigationAdviceTests
         AssertNoRefSiblings(JsonNode.Parse(full.Schema.GetRawText()));
         AssertNoRefSiblings(JsonNode.Parse(compact.Schema.GetRawText()));
     }
+
+    [Fact]
+    public async Task TightBudgetEnglishProjectionUsesEnglishExcerptNotice()
+    {
+        var point2 = Guid.NewGuid();
+        var alarmTime = new DateTimeOffset(2026, 10, 5, 0, 0, 0, TimeSpan.Zero);
+        var bigPadding = new string('x', 5200);
+        var evidence = new InvestigationEvidence[]
+        {
+            Evidence[0],
+            Evidence[1],
+            new("T1", "EventDerivedTrend", "Event trend", [], "ht1", alarmTime, Point,
+                DerivedTrend: new(InvestigationTrendPolicy.Version, Point, "VIB", "mm/s", Evidence[0].ResourceId, "Event",
+                    alarmTime.AddMinutes(-2), alarmTime, alarmTime, alarmTime, [], [], [], null, [], [bigPadding])),
+            new("T2", "CurrentDerivedTrend", "Current trend", [], "ht2", alarmTime, point2,
+                DerivedTrend: new(InvestigationTrendPolicy.Version, point2, "FLOW", "m3/h", Evidence[0].ResourceId, "Current",
+                    alarmTime.AddMinutes(-2), alarmTime, alarmTime, alarmTime, [], [], [], null, [], ["ok"])),
+            new("D-en", "Document", "SOP · Version 1 · Section 1 · Page 1",
+                ["Section 1 Inspect bearing seal: " + new string('B', 4000) + " TAIL"], "hd", alarmTime, Guid.NewGuid())
+        };
+        var alias = new InvestigationModelSubjects(evidence).AliasFor(Point)!;
+        var gateway = new RecordingScript([new(InvestigationAdviceContract.Serialize(Valid(alias)), [], "fixture", new(100, 50))]);
+        using var budget = new LlmBudget(new(MaxInputTokens: 16000));
+        await new InvestigationEngine(gateway, Options.Create(new AiOptions())).ExecuteAsync(
+            evidence,
+            (_, _, _) => throw new InvalidOperationException(),
+            _ => Task.CompletedTask,
+            budget,
+            CancellationToken.None,
+            language: "en");
+
+        using var input = JsonDocument.Parse(gateway.Requests.Single().Messages.Single(x => x.Role == LlmRole.User).Content!);
+        var docItem = Assert.Single(input.RootElement.GetProperty("evidence").EnumerateArray(), x => x.GetProperty("id").GetString() == "D-en");
+        var fact = Assert.Single(docItem.GetProperty("facts").EnumerateArray()).GetString()!;
+        Assert.Contains("Section 1 Inspect bearing seal", fact, StringComparison.Ordinal);
+        Assert.Contains("expand citation for full paragraph", fact, StringComparison.Ordinal);
+        Assert.DoesNotContain("完整段落", fact, StringComparison.Ordinal);
+    }
 }
