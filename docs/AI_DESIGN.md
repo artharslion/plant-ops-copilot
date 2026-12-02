@@ -14,7 +14,7 @@
 
 ## 如何核对一次自主调查
 
-逐轮对照工具供应记录、模型返回的调用、工具实际返回的证据以及最终建议的引用。引擎控制轮数、工具次数、输入输出与超时预算，为最终答复预留空间时可能收回后续工具。一次调查即使成功生成提案，模型也可能只读了测量，漏查已发布规程。脚本测试覆盖直接作答、补读后作答、后续工具因预算被收回和拒绝写工具。真实模型能否作出适当选择要看相应版本的验收记录。[调查引擎](../src/PlantOps.AI/InvestigationEngine.cs) · [决策与预算测试](../tests/PlantOps.Tests/InvestigationAdviceTests.cs) · [v3.14 规程与预算实录](archive/P6_V3_FOLLOW_UP_20261119.md#p6-tool-budget-review-2026-11-19)
+逐轮对照工具供应记录、模型返回的调用、工具实际返回的证据以及最终建议的引用。引擎控制轮数、工具次数、输入输出与超时预算，为最终答复预留空间时可能收回后续工具。脚本测试覆盖直接作答、补读后作答、后续工具因预算被收回和拒绝写工具；真实模型在具体预算下的表现见对应版本验收记录与 [历史规程与预算实录](archive/P6_V3_FOLLOW_UP_20261119.md#p6-tool-budget-review-2026-11-19)。[调查引擎](../src/PlantOps.AI/InvestigationEngine.cs) · [决策与预算测试](../tests/PlantOps.Tests/InvestigationAdviceTests.cs)
 
 网关发送前预留额度，对特定瞬态失败可在预算内重试。诊断区分供应商报告用量与未知用量的预留。复验真实模型需本轮明确授权。[用量与运行记录](INVESTIGATION_DIAGNOSTICS.md) · [模型配置](AI_PROVIDER_SETUP.md)
 
