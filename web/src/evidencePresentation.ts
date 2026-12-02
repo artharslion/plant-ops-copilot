@@ -11,6 +11,7 @@ const terms: Record<string, string> = {
   未提供: 'Not provided',
   不可查询: 'Unavailable',
   未登记: 'Not registered',
+  未关联: 'Unlinked',
   未知: 'Unknown',
   无值: 'No value',
   已确认: 'Acknowledged',
@@ -239,6 +240,15 @@ templates(
       'No asset maintenance work orders were found. This does not mean maintenance has never occurred in the field.',
     ],
     [
+      '当前存在 {0} 条未关闭设备维护工单（{1}）；需核查是否应向已有在途工单追加调查备注而非重复新建工单。',
+      'There are {0} active maintenance work orders ({1}). Check whether appending an investigation note to an active order suffices instead of creating a duplicate order.',
+    ],
+    [
+      '维护记录 {0}：{1}；状态为 {2}；创建时间 {3}；完成时间 {4}；关闭时间 {5}；关联告警 {6}；处理结果摘录：{7}。',
+      'Maintenance record {0}: {1}; status: {2}; created at: {3}; completed at: {4}; closed at: {5}; linked alarm: {6}; outcome excerpt: {7}.',
+      [4, 5, 6],
+    ],
+    [
       '维护记录：{0}；状态为 {1}；处理结果摘录：{2}。',
       'Maintenance record: {0}; status: {1}; outcome excerpt: {2}.',
     ],
@@ -440,7 +450,10 @@ export function formatEvidenceTitle(evidence: EvidenceSource): string {
   if (kind === 'RelatedTrend' && title.startsWith('关联点位同期趋势 · '))
     return 'Related point concurrent trends · ' + title.slice('关联点位同期趋势 · '.length)
   if (kind === 'Document')
-    return title.replace(/ · 版本 (\d+)(.*?) · 行 (\d+)–(\d+)$/, ' · Version $1$2 · Lines $3–$4')
+    return title
+      .replace(/ · 版本 (\d+)(.*?) · 行 (\d+)–(\d+)$/, ' · Version $1$2 · Lines $3–$4')
+      .replace(/ · 版本 (\d+)(.*?) · 页 (\d+)–(\d+)$/, ' · Version $1$2 · Pages $3–$4')
+      .replace(/ · 版本 (\d+)(.*?) · 页 (\d+)$/, ' · Version $1$2 · Page $3')
   return title
 }
 

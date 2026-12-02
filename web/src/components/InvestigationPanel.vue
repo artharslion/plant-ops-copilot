@@ -11,7 +11,7 @@ import InvestigationAdvicePanel from './InvestigationAdvicePanel.vue'
 import type { InvestigationAdvice } from '../investigationAdvice'
 import ActionProposalPanel from './ActionProposalPanel.vue'
 import { computed, onMounted, onUnmounted, ref, useId } from 'vue'
-import { ApiError, request } from '../api'
+import { ApiError, downloadDocument, request } from '../api'
 import { useSession } from '../stores/session'
 
 const session = useSession()
@@ -30,6 +30,18 @@ type Evidence = {
   title: string
   facts: string[]
   retrievedAt: string
+  documentLocation?: {
+    versionNumber: number
+    section: string
+    startLine: number
+    endLine: number
+    startPage?: number | null
+    endPage?: number | null
+    printedPageLabel?: string | null
+    parserVersion: string
+    isAssetSpecific: boolean
+    downloadPath: string
+  } | null
   derivedTrend?: {
     algorithmVersion: string
     change?: { from: string; to: string } | null
@@ -150,7 +162,9 @@ function focusRecommendation(id: string) {
 }
 const capabilities = ref<{ model: string; externalData: boolean } | null>(null)
 const expanded = ref<Evidence | null>(null),
-  evidenceError = messageRef()
+  evidenceError = messageRef(),
+  downloadError = messageRef(),
+  downloadingEvidence = ref(false)
 const now = ref(Date.now())
 const elapsed = computed(() =>
   selected.value
@@ -437,6 +451,7 @@ async function expand(id: string) {
   const current = ++evidenceGeneration
   expanded.value = null
   evidenceError.value = ''
+  downloadError.value = ''
   try {
     const item = await request<Evidence>(
       `/investigations/${runId}/evidence/${encodeURIComponent(id)}`,
@@ -449,10 +464,27 @@ async function expand(id: string) {
     void refresh()
   }
 }
+async function downloadExpandedDocument(item: Evidence) {
+  const loc = item.documentLocation
+  if (!loc || downloadingEvidence.value) return
+  downloadingEvidence.value = true
+  downloadError.value = ''
+  try {
+    const apiPath = loc.downloadPath.replace(/^\/api\/v1/, '')
+    const ext = loc.parserVersion.startsWith('pdf') ? 'pdf' : 'txt'
+    const baseName = item.title.split(' · ')[0]?.trim() || 'document'
+    await downloadDocument(apiPath, `${baseName}-v${loc.versionNumber}.${ext}`)
+  } catch (e) {
+    downloadError.value = () => (e instanceof Error ? e.message : t('下载失败。'))
+  } finally {
+    downloadingEvidence.value = false
+  }
+}
 function choose() {
   evidenceGeneration++
   expanded.value = null
   evidenceError.value = ''
+  downloadError.value = ''
 }
 async function loadCapabilities() {
   capabilitiesError.value = ''
@@ -911,6 +943,52 @@ onUnmounted(() => {
             {{ t('取数时间') }} {{ at(expanded.retrievedAt) }}
             {{ t('· 本次展开已重新检查读取权限') }}
           </p>
+          <div v-if="expanded.documentLocation" class="actions document-citation-meta">
+            <el-tag
+              size="small"
+              :type="expanded.documentLocation.isAssetSpecific ? 'success' : 'info'"
+            >
+              {{
+                expanded.documentLocation.isAssetSpecific ? t('设备专用资料') : t('工厂通用资料')
+              }}
+            </el-tag>
+            <span class="path-note">
+              {{ t('版本') }} {{ expanded.documentLocation.versionNumber }}
+              <template v-if="expanded.documentLocation.section">
+                · {{ expanded.documentLocation.section }}</template
+              >
+              ·
+              <template v-if="expanded.documentLocation.startPage != null">
+                {{
+                  expanded.documentLocation.endPage &&
+                  expanded.documentLocation.endPage > expanded.documentLocation.startPage
+                    ? t('页 {0}–{1}', [
+                        expanded.documentLocation.startPage,
+                        expanded.documentLocation.endPage,
+                      ])
+                    : t('页 {0}', [expanded.documentLocation.startPage])
+                }}
+              </template>
+              <template v-else>
+                {{
+                  t('行 {0}–{1}', [
+                    expanded.documentLocation.startLine,
+                    expanded.documentLocation.endLine,
+                  ])
+                }}
+              </template>
+              · {{ expanded.documentLocation.parserVersion }}
+            </span>
+            <el-button
+              size="small"
+              type="primary"
+              :disabled="downloadingEvidence"
+              @click="downloadExpandedDocument(expanded)"
+            >
+              {{ t('下载原文件') }}
+            </el-button>
+          </div>
+          <p v-if="downloadError" class="error-banner" role="alert">{{ downloadError }}</p>
           <p v-for="(fact, index) in expanded.facts" :key="index" class="evidence-text">
             {{ formatEvidenceFact(fact, expanded.kind) }}
           </p>
@@ -1238,8 +1316,14 @@ onUnmounted(() => {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.investigation-panel details .actions {
+.investigation-panel details .actions,
+.document-citation-meta {
   flex-wrap: wrap;
+}
+.document-citation-meta {
+  gap: 8px;
+  align-items: center;
+  margin-block: 8px;
 }
 @media (max-width: 760px) {
   .disclosure-count {

@@ -11,7 +11,7 @@ namespace PlantOps.AI;
 public sealed class InvestigationEngine(ILlmGateway gateway, IOptions<AiOptions> options,
     ILogger<InvestigationEngine>? logger = null) : IInvestigationEngine
 {
-    public const string PromptVersion = "investigation-advice-v3.20";
+    public const string PromptVersion = "investigation-advice-v3.21";
 
     public static void ValidateTool(string name, JsonElement arguments) => InvestigationToolPolicy.Validate(name, arguments);
 
@@ -151,6 +151,7 @@ public sealed class InvestigationEngine(ILlmGateway gateway, IOptions<AiOptions>
                 .ThenByDescending(x => x.Kind == "EventDerivedTrend")
                 .Select(x => x.Id).ToArray();
             var trendLimit = trendOrder.Length;
+            var hasToolTextEvidence = ledger.Any(x => x.Kind is "Document" or "Maintenance" or "AlarmHistory");
             LlmRequest request;
             byte[] requestBody;
             int inputReservation;
@@ -201,6 +202,10 @@ public sealed class InvestigationEngine(ILlmGateway gateway, IOptions<AiOptions>
                         x.Kind,
                         source.RecordedRecoveryAt,
                         citation = x.Kind == "Document" ? source.Title : null,
+                        documentScope = source.DocumentLocation == null ? null : (source.DocumentLocation.IsAssetSpecific ? "AssetSpecific" : "PlantGeneral"),
+                        pages = source.DocumentLocation?.StartPage is int startPage
+                            ? (source.DocumentLocation.EndPage is int endPage && endPage > startPage ? $"{startPage}-{endPage}" : $"{startPage}")
+                            : null,
                         subjectRef = modelSubjects.AliasFor(source.ResourceId),
                         facts = compact && x.Facts.Length == 0 ? null : x.Facts,
                         omittedFactCount = compact && x.OmittedFactCount == 0 ? (int?)null : x.OmittedFactCount,
@@ -274,6 +279,13 @@ public sealed class InvestigationEngine(ILlmGateway gateway, IOptions<AiOptions>
                 var excess = inputReservation - budget.RemainingInputTokens;
                 if (excess <= 0)
                 {
+                    if (hasToolTextEvidence && trendLimit > 1
+                        && packed.All(x => x.Kind is not ("Document" or "Maintenance" or "AlarmHistory") || x.Facts.Length == 0))
+                    {
+                        trendLimit--;
+                        inputLimit = 2400;
+                        continue;
+                    }
                     if (compact)
                     {
                         budget.RecordDiagnostic("request-projection", "Compacted", new
@@ -302,6 +314,7 @@ public sealed class InvestigationEngine(ILlmGateway gateway, IOptions<AiOptions>
                         // Preserve current snapshots and ordered quality warnings. The least
                         // relevant optional trend is still available in the frozen ledger.
                         trendLimit--;
+                        inputLimit = 2048;
                         continue;
                     }
                     logger?.LogWarning("AI advice input budget exceeded: requiredBytes={Required}; remaining={Remaining}; evidence={Count}",
@@ -319,7 +332,16 @@ public sealed class InvestigationEngine(ILlmGateway gateway, IOptions<AiOptions>
                     throw new LlmException(LlmFailure.BudgetExceeded, validationRule: "advice-input-budget");
                 }
 
-                inputLimit = Math.Max(256, inputLimit - excess - 128);
+                var nextInputLimit = Math.Max(256, inputLimit - excess - 128);
+                if (hasToolTextEvidence && trendLimit > 2 && nextInputLimit < 2400)
+                {
+                    // Drop optional related-point trends before starving tool-retrieved procedures or history.
+                    trendLimit--;
+                    inputLimit = 2400;
+                    continue;
+                }
+
+                inputLimit = nextInputLimit;
             }
             int? finalAnswerReservation = null;
             if (toolAvailability == "FinalAnswerReserve" && budget.ToolCalls < budget.Limits.MaxToolCalls

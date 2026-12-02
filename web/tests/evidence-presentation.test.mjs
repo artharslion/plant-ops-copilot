@@ -131,6 +131,14 @@ test('only whole known ledger facts are translated in model prose, never unknown
     formatEvidenceTitle({ kind: 'Document', title: '中文手册 · 版本 3 · 检查 · 行 4–8' }),
     '中文手册 · Version 3 · 检查 · Lines 4–8',
   )
+  assert.equal(
+    formatEvidenceTitle({ kind: 'Document', title: 'Pump OEM PDF · 版本 2 · 1. Bearing · 页 3' }),
+    'Pump OEM PDF · Version 2 · 1. Bearing · Page 3',
+  )
+  assert.equal(
+    formatEvidenceTitle({ kind: 'Document', title: 'Pump OEM PDF · 版本 2 · 2. Seal · 页 4–5' }),
+    'Pump OEM PDF · Version 2 · 2. Seal · Pages 4–5',
+  )
 })
 
 test('trend, sample, assessment and point facts preserve identifiers, precision, windows and uncertainty', (context) => {

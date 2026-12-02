@@ -26,7 +26,7 @@ export const useRoute = () => globalThis.panelHarness.route
 export const useWorkOrderDrawer = () => globalThis.panelHarness.drawer
 export const useLeaveProtection = (dirty, busy) => { globalThis.panelHarness.protection = { dirty, busy } }
 export const request = (...args) => globalThis.panelHarness.request(...args)
-export const downloadDocument = () => {}
+export const downloadDocument = (...args) => globalThis.panelHarness.downloads?.push(args)
 export class ApiError extends Error { constructor(status) { super('denied'); this.status = status } }
 export const useSession = () => ({ user: { roles: ['Admin'] } })
 export const subscribePlantEvents = (callback) => {
@@ -117,6 +117,7 @@ test('switching languages updates an open work order without losing form input o
 async function mount(t, name, props, request) {
   globalThis.panelHarness = {
     request,
+    downloads: [],
     navigation: [],
     route: reactive({ path: '/alarms', fullPath: '/alarms', query: {} }),
     drawer: reactive({
@@ -332,6 +333,42 @@ test('investigation keeps server point labels and opens their frozen evidence; l
   assert.equal(state.expanded.id, 'E20')
   assert.ok(calls.includes('/investigations/run-1/evidence/E20'))
   assert.equal(state.selected.assessment.asOf, '2026-10-26T00:00:00Z')
+})
+
+test('expanded PDF evidence downloads via authorized document route with page metadata', async (t) => {
+  const docId = '11111111-1111-1111-1111-111111111111'
+  const state = await mount(t, 'InvestigationPanel', { alarmId: 'alarm-1' }, async (path) => {
+    if (path === '/investigation-capabilities') return { model: 'fixture', externalData: false }
+    if (path.includes('/evidence/')) {
+      return {
+        id: 'E12',
+        kind: 'Document',
+        title: 'Pump OEM PDF · 版本 2 · 1. Bearing · 页 3',
+        facts: ['Inspect bearing oil level.'],
+        retrievedAt: '2026-10-26T00:00:00Z',
+        documentLocation: {
+          versionNumber: 2,
+          section: '1. Bearing',
+          startLine: 10,
+          endLine: 14,
+          startPage: 3,
+          endPage: 3,
+          parserVersion: 'pdf-v1',
+          isAssetSpecific: true,
+          downloadPath: `/api/v1/documents/${docId}/versions/2/download`,
+        },
+      }
+    }
+    return []
+  })
+  state.runs = [{ id: 'run-pdf', warnings: [] }]
+  state.selectedId = 'run-pdf'
+  await state.expand('E12')
+  assert.equal(state.expanded.documentLocation.startPage, 3)
+  await state.downloadExpandedDocument(state.expanded)
+  assert.deepEqual(globalThis.panelHarness.downloads, [
+    [`/documents/${docId}/versions/2/download`, 'Pump OEM PDF-v2.pdf'],
+  ])
 })
 
 test('investigation usage distinguishes legacy, simulated, reported and unknown totals', async (t) => {

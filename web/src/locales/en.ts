@@ -530,6 +530,12 @@ export default {
   收起: 'Collapse',
   取数时间: 'Retrieved at',
   '· 本次展开已重新检查读取权限': '· Read access rechecked when expanded',
+  设备专用资料: 'Asset-specific document',
+  工厂通用资料: 'Plant-general document',
+  '页 {0}': 'Page {0}',
+  '页 {0}–{1}': 'Pages {0}–{1}',
+  '行 {0}–{1}': 'Lines {0}–{1}',
+  下载原文件: 'Download source file',
   来源停用: 'Source disabled',
   '状态未确认（Worker 心跳过期或配置已变化）':
     'Status unconfirmed (Worker heartbeat expired or configuration changed)',

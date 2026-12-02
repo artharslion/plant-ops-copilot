@@ -5,6 +5,7 @@
     "未提供": "Not provided",
     "不可查询": "Unavailable",
     "未登记": "Not registered",
+    "未关联": "Unlinked",
     "未知": "Unknown",
     "无值": "No value",
     "已确认": "Acknowledged",
@@ -327,6 +328,26 @@
       "source": "没有查询到设备维护工单；不代表现场从未维护。",
       "english": "No asset maintenance work orders were found. This does not mean maintenance has never occurred in the field.",
       "localizedSlots": []
+    },
+    {
+      "kinds": [
+        "Maintenance"
+      ],
+      "source": "当前存在 {0} 条未关闭设备维护工单（{1}）；需核查是否应向已有在途工单追加调查备注而非重复新建工单。",
+      "english": "There are {0} active maintenance work orders ({1}). Check whether appending an investigation note to an active order suffices instead of creating a duplicate order.",
+      "localizedSlots": []
+    },
+    {
+      "kinds": [
+        "Maintenance"
+      ],
+      "source": "维护记录 {0}：{1}；状态为 {2}；创建时间 {3}；完成时间 {4}；关闭时间 {5}；关联告警 {6}；处理结果摘录：{7}。",
+      "english": "Maintenance record {0}: {1}; status: {2}; created at: {3}; completed at: {4}; closed at: {5}; linked alarm: {6}; outcome excerpt: {7}.",
+      "localizedSlots": [
+        4,
+        5,
+        6
+      ]
     },
     {
       "kinds": [

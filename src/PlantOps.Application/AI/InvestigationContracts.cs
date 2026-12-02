@@ -4,11 +4,15 @@ using PlantOps.Application.Assets;
 
 namespace PlantOps.Application.AI;
 
+public sealed record InvestigationDocumentLocation(int VersionNumber, string Section, int StartLine, int EndLine,
+    int? StartPage, int? EndPage, string? PrintedPageLabel, string ParserVersion, bool IsAssetSpecific, string DownloadPath);
+
 public sealed record InvestigationEvidence(string Id, string Kind, string Title, string[] Facts, string Sha256,
     DateTimeOffset RetrievedAt, Guid ResourceId, Guid? VersionId = null, Guid? ChunkId = null,
     InvestigationPointSnapshot? PointStatus = null, InvestigationDerivedTrend? DerivedTrend = null,
     InvestigationEvidenceState? State = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? RecordedRecoveryAt = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? RecordedRecoveryAt = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] InvestigationDocumentLocation? DocumentLocation = null);
 
 // Availability describes the queried evidence, not measurement trust or equipment health.
 // Partial means a bounded excerpt; Empty means a successful query returned no records.

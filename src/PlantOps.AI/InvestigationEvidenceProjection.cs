@@ -16,15 +16,22 @@ internal static class InvestigationEvidenceProjection
     {
         var latestPoints = evidence.Where(x => x.PointStatus != null).GroupBy(x => x.ResourceId)
             .Select(x => x.Last().Id).ToHashSet(StringComparer.Ordinal);
+        var firstDocumentId = evidence.FirstOrDefault(x => x.Kind == "Document")?.Id;
         var items = evidence.Where(x => x.PointStatus == null || latestPoints.Contains(x.Id)).OrderBy(x => x.Kind switch
         {
             "Alarm" => 0,
-            "PointStatus" => 1,
+            "RecoveryReadings" => 1,
             "Asset" => 2,
-            "Document" => 3,
-            "EventDerivedTrend" or "CurrentDerivedTrend" => 4,
-            "RelatedComparison" => 5,
-            _ => 6
+            "Maintenance" => 3,
+            "AlarmHistory" => 4,
+            "Document" when x.Id == firstDocumentId => 5,
+            "EventReadings" => 6,
+            "Document" => 7,
+            "DataQuality" => 8,
+            "EventDerivedTrend" or "CurrentDerivedTrend" => 9,
+            "RelatedComparison" => 10,
+            "PointStatus" => 11,
+            _ => 12
         }).ToArray();
         var result = items.Select(x =>
         {
@@ -35,7 +42,7 @@ internal static class InvestigationEvidenceProjection
             {
                 "Alarm" => x.Facts,
                 "EventReadings" => x.Facts.Take(2).ToArray(),
-                "RecoveryReadings" or "Asset" or "DataQuality" => x.Facts.Take(1).ToArray(),
+                "RecoveryReadings" or "Asset" => x.Facts.Take(1).ToArray(),
                 _ => []
             };
             return new Item(x.Id, x.Kind, facts, x.Facts.Length - facts.Length, x.State);
@@ -55,11 +62,65 @@ internal static class InvestigationEvidenceProjection
                 Facts = [.. before.Facts, candidate.fact],
                 OmittedFactCount = before.OmittedFactCount - 1
             };
-            if (Encoding.UTF8.GetByteCount(JsonSerializer.Serialize(result, Json)) > maximumBytes)
+            if (ProjectedBytes(result) > maximumBytes)
             {
-                result[candidate.index] = before;
+                if (before.Kind == "Document" && before.Facts.Length == 0
+                    && FitBoundedDocumentExcerpt(result, candidate.index, before, candidate.fact, maximumBytes) is { } fitted)
+                {
+                    result[candidate.index] = fitted;
+                }
+                else
+                {
+                    result[candidate.index] = before;
+                }
             }
         }
         return result;
+    }
+
+    // Measure only items with projected text; point/trend-only items are accounted for directly by InvestigationEngine.
+    private static int ProjectedBytes(Item[] result) =>
+        Encoding.UTF8.GetByteCount(JsonSerializer.Serialize(result.Where(item => item.Facts.Length > 0), Json));
+
+    private static Item? FitBoundedDocumentExcerpt(Item[] result, int index, Item before, string fullText, int maximumBytes)
+    {
+        const string suffix = "… [完整段落请展开引用]";
+        const int minimumChars = 120;
+        if (fullText.Length <= minimumChars)
+        {
+            return null;
+        }
+
+        var low = minimumChars;
+        var high = fullText.Length - 1;
+        Item? best = null;
+        while (low <= high)
+        {
+            var mid = (low + high) / 2;
+            var length = mid > 0 && char.IsHighSurrogate(fullText[mid - 1]) ? mid - 1 : mid;
+            if (length < minimumChars)
+            {
+                break;
+            }
+
+            var candidate = before with
+            {
+                Facts = [fullText[..length] + suffix],
+                OmittedFactCount = 0
+            };
+            result[index] = candidate;
+            if (ProjectedBytes(result) <= maximumBytes)
+            {
+                best = candidate;
+                low = mid + 1;
+            }
+            else
+            {
+                high = mid - 1;
+            }
+        }
+
+        result[index] = before;
+        return best;
     }
 }

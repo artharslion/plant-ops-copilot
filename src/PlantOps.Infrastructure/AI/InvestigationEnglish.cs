@@ -65,7 +65,9 @@ internal static class InvestigationEnglish
         }
         if (kind == "Document")
         {
-            return Regex.Replace(title, @" · 版本 (\d+)(.*?) · 行 (\d+)–(\d+)$", " · Version $1$2 · Lines $3–$4", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+            var documentTitle = Regex.Replace(title, @" · 版本 (\d+)(.*?) · 行 (\d+)–(\d+)$", " · Version $1$2 · Lines $3–$4", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+            documentTitle = Regex.Replace(documentTitle, @" · 版本 (\d+)(.*?) · 页 (\d+)–(\d+)$", " · Version $1$2 · Pages $3–$4", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+            return Regex.Replace(documentTitle, @" · 版本 (\d+)(.*?) · 页 (\d+)$", " · Version $1$2 · Page $3", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
         }
         if (Catalog.GetProperty("titles").TryGetProperty(kind, out var titles) && titles.TryGetProperty(title, out var translated))
         {

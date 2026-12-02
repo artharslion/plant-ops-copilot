@@ -1,5 +1,5 @@
 using System.Text.Json;
-using System.Text.RegularExpressions;
+using PlantOps.Application.Knowledge;
 
 namespace PlantOps.Application.AI;
 
@@ -26,8 +26,7 @@ public static class InvestigationToolPolicy
         {
             throw new LlmException(LlmFailure.InvalidRequest);
         }
-        var terms = Regex.Matches(query.GetString()!, @"[\p{L}\p{N}][\p{L}\p{N}_\-]*", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100))
-            .Select(x => x.Value).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+        var terms = DocumentSearchScoring.ExtractQueryTerms(query.GetString()!).Length;
         if (terms is < 1 or > 12)
         {
             throw new LlmException(LlmFailure.InvalidRequest);

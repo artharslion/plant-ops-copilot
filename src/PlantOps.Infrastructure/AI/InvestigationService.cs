@@ -245,8 +245,9 @@ public sealed partial class InvestigationService(PlantOpsDbContext db, IAlarmSer
             var source = await documents.ExpandAsync(actor, run.AssetId, item.ResourceId, item.VersionId!.Value, item.ChunkId!.Value, cancellationToken);
             return item with
             {
-                Title = source.Title + $" · 版本 {source.VersionNumber} · {FormatDocumentLocation(source)}",
-                Facts = [source.Text]
+                Title = FormatDocumentTitle(source),
+                Facts = [source.Text],
+                DocumentLocation = BuildDocumentLocation(source)
             };
         }
         return item;
@@ -256,6 +257,26 @@ public sealed partial class InvestigationService(PlantOpsDbContext db, IAlarmSer
         doc.StartPage.HasValue
             ? (doc.EndPage > doc.StartPage ? $"页 {doc.StartPage}–{doc.EndPage}" : $"页 {doc.StartPage}")
             : $"行 {doc.StartLine}–{doc.EndLine}";
+
+    private static string FormatDocumentTitle(DocumentEvidence doc)
+    {
+        var title = Excerpt(doc.Title, 100);
+        var section = string.IsNullOrWhiteSpace(doc.Section) ? string.Empty : $" · {doc.Section}";
+        return $"{title} · 版本 {doc.VersionNumber}{section} · {FormatDocumentLocation(doc)}";
+    }
+
+    private static InvestigationDocumentLocation BuildDocumentLocation(DocumentEvidence doc) =>
+        new(
+            doc.VersionNumber,
+            doc.Section,
+            doc.StartLine,
+            doc.EndLine,
+            doc.StartPage,
+            doc.EndPage,
+            doc.PrintedPageLabel,
+            doc.ParserVersion,
+            doc.IsAssetSpecific,
+            doc.DownloadPath ?? $"/api/v1/documents/{doc.DocumentId}/versions/{doc.VersionNumber}/download");
 
     private async Task<AiRun?> ClaimAsync(CancellationToken cancellationToken)
     {
@@ -384,11 +405,12 @@ public sealed partial class InvestigationService(PlantOpsDbContext db, IAlarmSer
             var pointWindows = pointSnapshots.ToDictionary(x => x.PointId, _ => new List<InvestigationWindowAssessment>());
             InvestigationEvidence Add(string kind, string title, Guid resource, string[] facts, string? sourceHash = null, Guid? version = null, Guid? chunk = null,
                 InvestigationPointSnapshot? pointStatus = null, InvestigationDerivedTrend? derivedTrend = null,
-                string availability = "Available", InvestigationEvidenceState? state = null, DateTimeOffset? recordedRecoveryAt = null)
+                string availability = "Available", InvestigationEvidenceState? state = null, DateTimeOffset? recordedRecoveryAt = null,
+                InvestigationDocumentLocation? documentLocation = null)
             {
                 state ??= new InvestigationEvidenceState(availability, pointStatus?.CurrentTrust, pointStatus?.CurrentAnomaly);
                 var existing = ledger.SingleOrDefault(x => x.State == state && x.Kind == kind && x.ResourceId == resource && x.VersionId == version && x.ChunkId == chunk
-                    && x.RecordedRecoveryAt == recordedRecoveryAt && x.Facts.SequenceEqual(facts, StringComparer.Ordinal));
+                    && x.RecordedRecoveryAt == recordedRecoveryAt && x.DocumentLocation == documentLocation && x.Facts.SequenceEqual(facts, StringComparer.Ordinal));
                 if (existing != null)
                 {
                     return existing;
@@ -407,7 +429,7 @@ public sealed partial class InvestigationService(PlantOpsDbContext db, IAlarmSer
                         recordedRecoveryAt
                     }, Json))));
                 var item = new InvestigationEvidence("E" + (ledger.Count + 1).ToString(CultureInfo.InvariantCulture), kind, title,
-                    facts, hash, clock.GetUtcNow(), resource, version, chunk, pointStatus, derivedTrend, state, recordedRecoveryAt);
+                    facts, hash, clock.GetUtcNow(), resource, version, chunk, pointStatus, derivedTrend, state, recordedRecoveryAt, documentLocation);
                 ledger.Add(item);
                 return item;
             }
@@ -592,9 +614,17 @@ public sealed partial class InvestigationService(PlantOpsDbContext db, IAlarmSer
                     case "get_maintenance_history":
                         var work = await db.WorkOrders.AsNoTracking().Where(x => x.PlantId == run.PlantId && x.AssetId == run.AssetId && x.CreatedAt <= capturedAt)
                             .OrderByDescending(x => x.CreatedAt).ThenBy(x => x.Id).Take(6).ToArrayAsync(token);
+                        var activeWorkOrders = work.Where(x => x.Status is "Draft" or "Open" or "InProgress" or "Completed").ToArray();
+                        var maintenanceFacts = work.Length == 0
+                            ? new[] { "没有查询到设备维护工单；不代表现场从未维护。" }
+                            : (activeWorkOrders.Length > 0
+                                ? new[] { $"当前存在 {activeWorkOrders.Length} 条未关闭设备维护工单（{string.Join("、", activeWorkOrders.Take(5).Select(x => $"{x.Number}[{x.Status}]"))}）；需核查是否应向已有在途工单追加调查备注而非重复新建工单。" }
+                                : Array.Empty<string>())
+                                .Concat(work.Take(5).Select(x =>
+                                    $"维护记录 {x.Number}：{Excerpt(x.Title, 80)}；状态为 {x.Status}；创建时间 {Time(x.CreatedAt)}；完成时间 {(x.CompletedAt.HasValue ? Time(x.CompletedAt.Value) : "未记录")}；关闭时间 {(x.ClosedAt.HasValue ? Time(x.ClosedAt.Value) : "未记录")}；关联告警 {(x.AlarmId.HasValue ? x.AlarmId.Value.ToString() : "未关联")}；处理结果摘录：{Excerpt(x.Resolution ?? "未记录", 120)}。"))
+                                .ToArray();
                         supplied.Add(Add("Maintenance", "维护记录摘要", run.AssetId,
-                            work.Length == 0 ? ["没有查询到设备维护工单；不代表现场从未维护。"]
-                            : work.Take(5).Select(x => $"维护记录：{Excerpt(x.Title, 80)}；状态为 {x.Status}；处理结果摘录：{Excerpt(x.Resolution ?? "未记录", 120)}。").ToArray(),
+                            maintenanceFacts,
                             availability: work.Length == 0 ? "Empty" : "Partial"));
                         warnings.Add("维护工单创建时间不晚于取证截止；状态与处理结果为实际读取时版本，不能追认为截止时历史状态。");
                         if (work.Length > 5)
@@ -615,8 +645,9 @@ public sealed partial class InvestigationService(PlantOpsDbContext db, IAlarmSer
                                 warnings.Add("检索匹配资料的发布时间晚于取证截止，未用于本次调查。");
                                 continue;
                             }
-                            supplied.Add(Add("Document", Excerpt(doc.Title, 100) + $" · 版本 {doc.VersionNumber} · {doc.Section} · {FormatDocumentLocation(doc)}", doc.DocumentId,
-                                [doc.Text], doc.Sha256, doc.VersionId, doc.ChunkId));
+                            supplied.Add(Add("Document", FormatDocumentTitle(doc), doc.DocumentId,
+                                [doc.Text], doc.Sha256, doc.VersionId, doc.ChunkId,
+                                documentLocation: BuildDocumentLocation(doc)));
                         }
                         foreach (var warning in docs.Warnings)
                         {

@@ -393,6 +393,11 @@ public sealed partial class PdfPigDocumentParser : IPdfDocumentParser
             return false;
         }
 
+        if (line.Contains("....", StringComparison.Ordinal) || line.Contains("····", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
         var last = line[^1];
         if (last is '.' or '。' or ';' or '；' or ',' or '，' or '?' or '？' or '!' or '！' or ':' or '：')
         {
@@ -407,7 +412,7 @@ public sealed partial class PdfPigDocumentParser : IPdfDocumentParser
     [GeneratedRegex(@"^\d+(?:\.\d+){0,3}[\.\s]+\S", RegexOptions.CultureInvariant, 100)]
     private static partial Regex NumberedHeadingRegex();
 
-    [GeneratedRegex(@"^(?:Chapter|Section|Appendix)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, 100)]
+    [GeneratedRegex(@"^(?:Chapter|Section|Appendix|Module)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, 100)]
     private static partial Regex EnglishSectionHeadingRegex();
 
     [GeneratedRegex(@"^第[一二三四五六七八九十百\d]+[章节条]", RegexOptions.CultureInvariant, 100)]

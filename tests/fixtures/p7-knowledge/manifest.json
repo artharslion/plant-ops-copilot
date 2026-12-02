@@ -1,0 +1,138 @@
+{
+  "corpusVersion": "p7-knowledge-v1",
+  "documents": [
+    {
+      "fileName": "p101-bearing-seal-sop-and-rework-escalation.pdf",
+      "title": "Cooling Pump P-101 Bearing, Seal Flush and Rework Escalation SOP",
+      "scope": "Pump",
+      "pages": 3,
+      "sha256": "e65fc558909e61e34a92a10ce3b37041c4e75e378e02c31aca58b49a6506bf61"
+    },
+    {
+      "fileName": "doe-hdbk-1018-pump-cavitation-and-shutoff.pdf",
+      "title": "DOE-HDBK-1018 Centrifugal Pump Cavitation and Shutoff Heating Reference",
+      "scope": "Pump",
+      "pages": 3,
+      "sha256": "3d6ed01e8ce3380f921e8555f1a57524b7e47ae596eed5e70b8081e3268a053a"
+    },
+    {
+      "fileName": "csb-capeco-tank-level-instrumentation-sop.pdf",
+      "title": "CSB CAPECO Adapted Tank Level Gauge and Drift Verification SOP",
+      "scope": "Tank",
+      "pages": 3,
+      "sha256": "8e2bd9792f783b0fa085b1de4b4305b136bc77e5d885db08fe89c2ddb6ccd526"
+    },
+    {
+      "fileName": "doe-hdbk-1018-valves-heat-transfer-and-drift.pdf",
+      "title": "DOE-HDBK-1018 Valves, Heat Exchanger Starvation and Sensor Drift Guide",
+      "scope": "PlantGeneral",
+      "pages": 3,
+      "sha256": "45c4b09d7265ebd9fdb459f60131fb64452443662846ee802028daf3d625e848"
+    },
+    {
+      "fileName": "csb-work-order-backlog-and-procedure-governance.pdf",
+      "title": "CSB Work Order Backlog and Missing Procedure Governance Guide",
+      "scope": "PlantGeneral",
+      "pages": 2,
+      "sha256": "a007501b8d96f39a63e597d302aa75f5374b5b3a12fd811da2439830848c48c1"
+    }
+  ],
+  "queries": [
+    {
+      "id": "Q01",
+      "assetScope": "Pump",
+      "query": "bearing vibration",
+      "expectedFileName": "p101-bearing-seal-sop-and-rework-escalation.pdf",
+      "expectedPage": 1,
+      "expectedSectionContains": "Bearing Vibration"
+    },
+    {
+      "id": "Q02",
+      "assetScope": "Pump",
+      "query": "泵轴承温升",
+      "expectedFileName": "p101-bearing-seal-sop-and-rework-escalation.pdf",
+      "expectedPage": 1,
+      "expectedSectionContains": "Bearing Vibration"
+    },
+    {
+      "id": "Q03",
+      "assetScope": "Pump",
+      "query": "气蚀 叶轮 振动",
+      "expectedFileName": "doe-hdbk-1018-pump-cavitation-and-shutoff.pdf",
+      "expectedPage": 1,
+      "expectedSectionContains": "Cavitation"
+    },
+    {
+      "id": "Q04",
+      "assetScope": "Pump",
+      "query": "憋压 关闭排出阀 升温",
+      "expectedFileName": "doe-hdbk-1018-pump-cavitation-and-shutoff.pdf",
+      "expectedPage": 2,
+      "expectedSectionContains": "Shutoff Head"
+    },
+    {
+      "id": "Q05",
+      "assetScope": "Pump",
+      "query": "在途工单 追加备注 密封冲洗",
+      "expectedFileName": "p101-bearing-seal-sop-and-rework-escalation.pdf",
+      "expectedPage": 2,
+      "expectedSectionContains": "Active Work Order"
+    },
+    {
+      "id": "Q06",
+      "assetScope": "Pump",
+      "query": "返修 复发 升级",
+      "expectedFileName": "p101-bearing-seal-sop-and-rework-escalation.pdf",
+      "expectedPage": 3,
+      "expectedSectionContains": "Repeat Repair Escalation"
+    },
+    {
+      "id": "Q07",
+      "assetScope": "Tank",
+      "query": "储罐 液位 进料",
+      "expectedFileName": "csb-capeco-tank-level-instrumentation-sop.pdf",
+      "expectedPage": 1,
+      "expectedSectionContains": "Tank Level Deviation"
+    },
+    {
+      "id": "Q08",
+      "assetScope": "Tank",
+      "query": "浮子 卡死 变送器 漂移",
+      "expectedFileName": "csb-capeco-tank-level-instrumentation-sop.pdf",
+      "expectedPage": 2,
+      "expectedSectionContains": "Stuck Float"
+    },
+    {
+      "id": "Q09",
+      "assetScope": "Tank",
+      "query": "高液位 重复告警 冒罐",
+      "expectedFileName": "csb-capeco-tank-level-instrumentation-sop.pdf",
+      "expectedPage": 3,
+      "expectedSectionContains": "Overfill Risk"
+    },
+    {
+      "id": "Q10",
+      "assetScope": "Pump",
+      "query": "heat exchanger cooling water starvation",
+      "expectedFileName": "doe-hdbk-1018-valves-heat-transfer-and-drift.pdf",
+      "expectedPage": 1,
+      "expectedSectionContains": "Cooling Water Starvation"
+    },
+    {
+      "id": "Q11",
+      "assetScope": "Tank",
+      "query": "sensor drift calibration reference",
+      "expectedFileName": "doe-hdbk-1018-valves-heat-transfer-and-drift.pdf",
+      "expectedPage": 3,
+      "expectedSectionContains": "Sensor Drift"
+    },
+    {
+      "id": "Q12",
+      "assetScope": "Pump",
+      "query": "MOC PSSR backlog",
+      "expectedFileName": "csb-work-order-backlog-and-procedure-governance.pdf",
+      "expectedPage": 1,
+      "expectedSectionContains": "Work Order Backlog"
+    }
+  ]
+}

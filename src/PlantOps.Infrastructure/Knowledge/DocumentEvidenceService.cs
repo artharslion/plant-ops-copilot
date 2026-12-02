@@ -118,7 +118,9 @@ public sealed partial class DocumentService
         new(document.Id, version.Id, version.VersionNumber, chunk.Id, chunk.Ordinal, document.Title, chunk.Section, chunk.StartLine, chunk.EndLine,
             chunk.Text, chunk.Sha256, chunk.ParserVersion, score,
             $"/api/v1/assets/{assetId}/document-evidence/{document.Id}/{version.Id}/{chunk.Id}",
-            chunk.StartPage, chunk.EndPage, chunk.PrintedPageLabel);
+            chunk.StartPage, chunk.EndPage, chunk.PrintedPageLabel,
+            document.AssetId == assetId,
+            $"/api/v1/documents/{document.Id}/versions/{version.VersionNumber}/download");
 
     public async Task<DocumentSearchResult> SearchAsync(Actor actor, Guid assetId, string query, int limit = 6, CancellationToken cancellationToken = default)
     {
@@ -127,12 +129,12 @@ public sealed partial class DocumentService
         {
             throw new DirectoryException(400, "Use a query up to 200 characters and a result limit of 1 to 6.");
         }
-        var terms = Regex.Matches(query, @"[\p{L}\p{N}][\p{L}\p{N}_\-]*", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100))
-            .Select(x => x.Value).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var terms = DocumentSearchScoring.ExtractQueryTerms(query);
         if (terms.Length is < 1 or > 12)
         {
             throw new DirectoryException(400, "Use 1 to 12 search terms.");
         }
+        var queryConcepts = DocumentSearchScoring.ExpandQuery(terms);
         var asset = await directory.GetAsync(actor, "assets", assetId);
         await using var tx = await db.Database.BeginTransactionAsync(cancellationToken);
         await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({asset.PlantId.ToString()}, 0))", cancellationToken);
@@ -140,7 +142,7 @@ public sealed partial class DocumentService
         var candidates = await (from document in EvidenceDocuments(asset.PlantId, assetId, roles)
                                 join version in db.DocumentVersions.AsNoTracking() on document.CurrentPublishedVersionId equals version.Id
                                 where version.DocumentId == document.Id && version.Status == "Published"
-                                orderby document.Id
+                                orderby document.AssetId == assetId ? 0 : 1, document.Id
                                 select new
                                 {
                                     Document = document,
@@ -151,7 +153,7 @@ public sealed partial class DocumentService
         {
             warnings.Add("已授权资料超过本次检索上限，本次只检查其中 50 份，结果可能不完整。");
         }
-        var matches = new List<DocumentEvidence>();
+        var matches = new List<DocumentSearchScoring.RankedDocumentCandidate>();
         long legacyBytes = 0;
         foreach (var candidate in candidates.Take(50))
         {
@@ -178,16 +180,20 @@ public sealed partial class DocumentService
                 });
                 continue;
             }
+            var isAssetSpecific = candidate.Document.AssetId == assetId;
             var chunks = await db.DocumentChunks.AsNoTracking().Where(x => x.VersionId == version.Id && x.DocumentId == candidate.Document.Id
                 && x.ParserVersion == version.ParserVersion).OrderBy(x => x.Ordinal).Take(DocumentParserRegistry.MaximumChunksFor(version.ParserVersion)).ToListAsync(cancellationToken);
             foreach (var chunk in chunks)
             {
-                var score = terms.Count(t => chunk.Text.Contains(t, StringComparison.OrdinalIgnoreCase))
-                    + terms.Count(t => chunk.Section.Contains(t, StringComparison.OrdinalIgnoreCase))
-                    + terms.Count(t => candidate.Document.Title.Contains(t, StringComparison.OrdinalIgnoreCase));
+                var (score, titleSectionHits) = DocumentSearchScoring.ScoreChunk(
+                    queryConcepts,
+                    candidate.Document.Title,
+                    chunk.Section,
+                    chunk.Text,
+                    isAssetSpecific);
                 if (score > 0)
                 {
-                    matches.Add(Evidence(assetId, candidate.Document, version, chunk, score));
+                    matches.Add(new(Evidence(assetId, candidate.Document, version, chunk, score), titleSectionHits));
                 }
             }
         }
@@ -197,9 +203,9 @@ public sealed partial class DocumentService
             throw new DirectoryException(404, "Authorization changed. Search again.");
         }
         await tx.CommitAsync(cancellationToken);
-        return new(matches.OrderByDescending(x => x.Score).ThenBy(x => x.DocumentId).ThenBy(x => x.Ordinal).Take(limit).ToArray(), warnings.Order().ToArray())
+        return new(DocumentSearchScoring.RankAndDeduplicate(matches, limit), warnings.Order().ToArray())
         {
-            Policy = new("keyword-title-section-text-v1", DocumentParserRegistry.EligibleVersionsSummary)
+            Policy = new(DocumentSearchPolicy.DefaultRankingVersion, DocumentParserRegistry.EligibleVersionsSummary)
         };
     }
 

@@ -98,7 +98,7 @@ public sealed class InvestigationHeatingServiceTests
         Assert.Equal(5, run.ToolCalls);
         var search = Assert.Single(run.RunRecord!.Value.GetProperty("diagnostics").EnumerateArray(),
             entry => entry.GetProperty("stage").GetString() == "document-search").GetProperty("details");
-        Assert.Equal("keyword-title-section-text-v1", search.GetProperty("rankingVersion").GetString());
+        Assert.Equal(PlantOps.Application.Knowledge.DocumentSearchPolicy.DefaultRankingVersion, search.GetProperty("rankingVersion").GetString());
         Assert.Equal(PlantOps.Application.Knowledge.DocumentParserRegistry.EligibleVersionsSummary, search.GetProperty("eligibleParserVersion").GetString());
         Assert.InRange(run.InputTokens, 1, 16000);
         var evidence = Assert.Single(run.Evidence, x => x.Kind == "EventDerivedTrend" && x.ResourceId == point.Id);
