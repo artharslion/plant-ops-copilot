@@ -33,6 +33,7 @@
 | P1–P4 业务与审批 | 资产、规则、ACL、工单与审批幂等/撤权/回滚已实现并有集成验证；工单独立验证到填写结果和关闭，备注有 API 验证（完整浏览器确认仍开放）。 | [审批验证](docs/archive/P4_WORK_ORDER_VALIDATION.md#verification) · [备注验证](docs/archive/P4_NOTE_VALIDATION.md#verification) · [工单测试](tests/PlantOps.Tests/WorkOrderTests.cs) |
 | P5 最小链路 | 受控多点 OPC UA、普通 Worker 入库、P-101 三点及储罐 `m` / `m3/h` 映射、有限停服与数据库暂停恢复；含 `deploy/Test-TankInvestigation.ps1` 复验入口。 | [集成边界](docs/OPCUA_INTEGRATION.md) · [三点协议验证](docs/reports/INDUSTRIALSIM_RUNTIME_VALIDATION.md) · [储罐映射测试](tests/PlantOps.Tests/OpcUaMetadataTests.cs) |
 | P6 证据与 v3.20 输出 | 逐点可信度、当前/事件/恢复窗口、原始升温与**末段连续相等样本区间**派生事实、按需只读工具、聚焦引用约束（`findings` 与引用列表 ≤ 12 项）、Draft-07 `$ref` 无同级关键字校验、受控重试、冻结证据与引用核查；Host 注册 `InvestigationEngine`。 | [v3 契约](docs/INVESTIGATION_RESPONSE_V3.md) · [证据质量](docs/AI_INVESTIGATION_QUALITY.md) · [引擎实现](src/PlantOps.AI/InvestigationEngine.cs) · [引擎测试](tests/PlantOps.Tests/InvestigationAdviceTests.cs) |
+| P7.1 文本 PDF 索引与定位 | 基于 `PdfPig 0.1.16` 的 `pdf-v1` 文本 PDF 提取、物理页码范围（`StartPage` / `EndPage`）、书签/标题章节切分、可配置上限（100 页 / 30 s / 1 MiB 文本 / 512 片段）与片段 SHA-256；Worker 异步租约/重试索引（`DocumentIndexingService` / `DocumentIndexingWorker`），扫描/加密/损坏/超限显式标为 `NeedsText` / `Failed` / `TooLarge` 且保留原文件下载；与 `text-v1` 共存并记录 `document-search` 策略快照。已完成离线单测（16/16）与 `plantops_tests` 隔离库定向集成验证（合计 44/44 通过，0 次外部模型调用）。 | [PDF 解析契约](src/PlantOps.Application/Knowledge/PdfDocumentParsingContracts.cs) · [PdfPig 解析器](src/PlantOps.Infrastructure/Knowledge/PdfPigDocumentParser.cs) · [后台索引服务](src/PlantOps.Infrastructure/Knowledge/DocumentIndexingService.cs) · [解析测试](tests/PlantOps.Tests/PdfDocumentParserTests.cs) · [索引集成测试](tests/PlantOps.Tests/PdfDocumentIndexingTests.cs) |
 | P8 已有增量 | 运行版本/hash、用量来源、外部请求额度账本、逐轮工具供应与模型选择元数据（缺失保持未知）、离线汇总与可见仿真夹具回放。 | [调查诊断](docs/INVESTIGATION_DIAGNOSTICS.md) · [可见仿真记录](docs/INVESTIGATION_VISIBLE_FIXTURES.md) |
 | P9.1 / P9.2 主动式调查基线 | 无模型候选事件持久化（可信告警与坏值/断流观测分离、去重键/冷却/TTL 持久化）与受控自动只读调查（默认关闭、策略白名单、只读系统身份 `worker:proactive-investigator`、并发与每日预算闸门、退回人工与工程师接手建单）；已完成全量离线/Fake 回归、3 项 `gpt-6.2-sol` 实时 API 验收与全栈浏览器 E2E 审批建单闭环。 | [候选与策略契约](src/PlantOps.Application/Proactive/ProactiveContracts.cs) · [候选与分派实现](src/PlantOps.Infrastructure/Proactive/ProactiveInvestigationService.cs) · [P9 验证报告](docs/reports/P9_PROACTIVE_VALIDATION.md) |
 
@@ -64,11 +65,11 @@
 
 ## 5. P7：设备知识与 RAG 增强
 
-工业手册与规程多为 PDF，当前保留原文件并标记 `NeedsText`，近期先以 TXT/MD 授权检索验证工具选择与预算；PDF 解析与按页核查在 MVP 后推进。
+工业手册与规程多为 PDF。**P7.1 文本 PDF 解析与 Worker 异步索引已完成并验证**（支持 `pdf-v1` 与 `text-v1` 共存、物理页码范围、章节提取及不可索引状态显式留痕；扫描件与加密文件仍保留原文件下载并标记 `NeedsText`），接下来推进 P7.2 相关性排序与 P7.3 调查引用闭环。
 
 | 任务 | 剩余交付与依赖 |
 | --- | --- |
-| P7.1 | 文本 PDF 解析、物理页码/章节、`parserVersion`/hash、Worker 索引任务；保留 TXT/MD 与旧引用，扫描/损坏文档明确不可索引 |
+| P7.1 | **已完成并核验**：文本 PDF 解析（`PdfPig 0.1.16` / `pdf-v1`）、物理页码/章节、`parserVersion`/hash、Worker 异步租约索引任务；保留 `text-v1` TXT/MD 与旧引用，扫描/加密/损坏/超限文档明确标为 `NeedsText`/`Failed`/`TooLarge`。离线单测 16/16（`DocumentParserTests|PdfDocumentParserTests`）、`plantops_tests` 定向隔离库集成测试 28/28（含 `DocumentTests`、`DocumentEvidenceTests`、`PdfDocumentIndexingTests`、`InvestigationHeatingServiceTests`、`InvestigationOnDemandTests`、`ProactiveInvestigationTests`，合计 44/44 通过，0 次外部模型调用），前端检查与格式/编译均通过。 |
 | P7.2 | 基于设备关联、标题/章节及关键词改善检索，增加中文同义词、去重与标注基线；不重建已有动态查询与片段读取 |
 | P7.3 | 将 PDF 规程及页码用于调查建议与引用核查，读取/展开/工单确认时继续重查 ACL 与当前发布版本；依赖 P7.1/P7.2 |
 | P7.4 可选 | 同语料比较关键词、向量与混合检索，有可测收益再决定 pgvector/embedding，不阻塞文本 PDF |

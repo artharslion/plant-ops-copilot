@@ -281,10 +281,13 @@ export default {
   '· 元数据 v': '· Metadata v',
   上传下一版本: 'Upload next version',
   保存新版本草稿: 'Save new version draft',
+  'PDF 文本索引排队或解析中；可下载，完成后可用于证据查询。':
+    'PDF text indexing is queued or running. Download is available; evidence queries will unlock once ready.',
   'PDF 尚无提取文本；可下载，尚不能用于证据查询。':
     'No extracted text for this PDF yet. Download is available; evidence queries are not.',
   '文本片段已就绪；当前发布版本可供授权证据查询。':
     'Text chunks are ready. The published version is available for authorized evidence queries.',
+  页: 'pages',
   '旧资料将在授权查询时生成文本片段。':
     'Text chunks for older documents will be generated during authorized queries.',
   '资料为空、超出解析上限或暂不可解析，未纳入证据查询。':

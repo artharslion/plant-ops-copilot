@@ -127,7 +127,7 @@ public sealed class DocumentTests
         up = await Upload(s, input, "scan.pdf", "application/pdf", Encoding.ASCII.GetBytes("%PDF-1.4\n%%EOF"));
         Assert.Equal(HttpStatusCode.Created, up.StatusCode);
         d = (await up.Content.ReadFromJsonAsync<DocumentDto>())!;
-        Assert.Equal("NeedsText", Assert.Single((await s.Client.GetFromJsonAsync<DocumentVersionDto[]>($"/api/v1/documents/{d.Id}/versions"))!).IndexStatus);
+        Assert.Equal("Pending", Assert.Single((await s.Client.GetFromJsonAsync<DocumentVersionDto[]>($"/api/v1/documents/{d.Id}/versions"))!).IndexStatus);
     }
 
     [DatabaseFact]

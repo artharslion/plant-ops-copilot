@@ -40,6 +40,7 @@ if (!initializeDatabase && !opcUaDemo && !investigationOnce)
 {
     builder.Services.AddHostedService<RetentionWorker>();
     builder.Services.AddHostedService<InvestigationWorker>();
+    builder.Services.AddHostedService<DocumentIndexingWorker>();
 }
 
 var app = builder.Build();

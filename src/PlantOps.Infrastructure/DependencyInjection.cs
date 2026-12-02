@@ -37,6 +37,9 @@ public static class DependencyInjection
         services.AddScoped<IAlarmService, AlarmService>();
         services.AddScoped<PlantOps.Infrastructure.Maintenance.WorkOrderService>();
         services.AddScoped<PlantOps.Application.Maintenance.IWorkOrderService>(s => s.GetRequiredService<PlantOps.Infrastructure.Maintenance.WorkOrderService>());
+        services.Configure<PlantOps.Application.Knowledge.PdfParsingOptions>(configuration.GetSection(PlantOps.Application.Knowledge.PdfParsingOptions.SectionName));
+        services.AddSingleton<PlantOps.Application.Knowledge.IPdfDocumentParser, PlantOps.Infrastructure.Knowledge.PdfPigDocumentParser>();
+        services.AddScoped<PlantOps.Application.Knowledge.IDocumentIndexingService, PlantOps.Infrastructure.Knowledge.DocumentIndexingService>();
         services.AddScoped<PlantOps.Application.Knowledge.IDocumentService, PlantOps.Infrastructure.Knowledge.DocumentService>();
         services.AddScoped<PlantOps.Application.Knowledge.IDocumentEvidenceService, PlantOps.Infrastructure.Knowledge.DocumentService>();
         services.AddScoped<PlantOps.Application.AI.IInvestigationService, PlantOps.Infrastructure.AI.InvestigationService>();

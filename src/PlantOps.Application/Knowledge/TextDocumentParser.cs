@@ -4,9 +4,11 @@ using System.Text.RegularExpressions;
 
 namespace PlantOps.Application.Knowledge;
 
-public sealed record ParsedDocumentChunk(int Ordinal, string Section, int StartLine, int EndLine, string Text, string Sha256);
+public sealed record ParsedDocumentChunk(int Ordinal, string Section, int StartLine, int EndLine, string Text, string Sha256,
+    int? StartPage = null, int? EndPage = null, string? PrintedPageLabel = null);
 
-public sealed record ParsedDocument(string Status, IReadOnlyList<ParsedDocumentChunk> Chunks);
+public sealed record ParsedDocument(string Status, IReadOnlyList<ParsedDocumentChunk> Chunks,
+    int? PageCount = null, string? ErrorCode = null);
 
 public static class TextDocumentParser
 {

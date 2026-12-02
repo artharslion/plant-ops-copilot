@@ -929,6 +929,9 @@ namespace PlantOps.Infrastructure.Persistence.Migrations
                     b.Property<int>("EndLine")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("EndPage")
+                        .HasColumnType("integer");
+
                     b.Property<int>("Ordinal")
                         .HasColumnType("integer");
 
@@ -936,6 +939,10 @@ namespace PlantOps.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
+
+                    b.Property<string>("PrintedPageLabel")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<string>("Section")
                         .IsRequired()
@@ -950,6 +957,9 @@ namespace PlantOps.Infrastructure.Persistence.Migrations
                     b.Property<int>("StartLine")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("StartPage")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Text")
                         .IsRequired()
                         .HasMaxLength(2000)
@@ -962,12 +972,12 @@ namespace PlantOps.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("DocumentId", "VersionId");
 
-                    b.HasIndex("VersionId", "Ordinal")
+                    b.HasIndex("VersionId", "ParserVersion", "Ordinal")
                         .IsUnique();
 
                     b.ToTable("DocumentChunks", null, t =>
                         {
-                            t.HasCheckConstraint("CK_DocumentChunk", "\"Ordinal\" >= 0 AND \"Ordinal\" < 256 AND \"StartLine\" > 0 AND \"EndLine\" >= \"StartLine\"");
+                            t.HasCheckConstraint("CK_DocumentChunk", "\"Ordinal\" >= 0 AND \"Ordinal\" < 512 AND \"StartLine\" > 0 AND \"EndLine\" >= \"StartLine\" AND ((\"StartPage\" IS NULL AND \"EndPage\" IS NULL) OR (\"StartPage\" > 0 AND \"EndPage\" >= \"StartPage\"))");
                         });
                 });
 
@@ -985,18 +995,35 @@ namespace PlantOps.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<int>("IndexAttempts")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("IndexErrorCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset?>("IndexLeaseUntil")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("IndexStatus")
                         .IsRequired()
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
+
+                    b.Property<DateTimeOffset?>("IndexedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("MediaType")
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<int?>("PageCount")
+                        .HasColumnType("integer");
+
                     b.Property<string>("ParserVersion")
-                        .HasColumnType("text");
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
 
                     b.Property<DateTimeOffset?>("PublishedAt")
                         .HasColumnType("timestamp with time zone");
@@ -1037,6 +1064,9 @@ namespace PlantOps.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("DocumentId", "VersionNumber")
                         .IsUnique();
+
+                    b.HasIndex("IndexStatus", "UploadedAt", "Id")
+                        .HasFilter("\"IndexStatus\" IN ('Pending', 'Processing')");
 
                     b.ToTable("DocumentVersions", null, t =>
                         {

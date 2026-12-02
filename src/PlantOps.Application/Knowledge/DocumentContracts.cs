@@ -6,7 +6,8 @@ public sealed record DocumentInput(Guid PlantId, Guid? AssetId, string Title, st
 
 public sealed record DocumentDto(Guid Id, Guid PlantId, Guid? AssetId, string Title, string Category, string Visibility, string[] AllowedRoles, Guid? CurrentPublishedVersionId, bool IsArchived, long Version);
 
-public sealed record DocumentVersionDto(Guid Id, int VersionNumber, string FileName, string MediaType, string Sha256, long SizeBytes, string Status, string UploadedByUserId, DateTimeOffset UploadedAt, DateTimeOffset? PublishedAt, string IndexStatus);
+public sealed record DocumentVersionDto(Guid Id, int VersionNumber, string FileName, string MediaType, string Sha256, long SizeBytes, string Status, string UploadedByUserId, DateTimeOffset UploadedAt, DateTimeOffset? PublishedAt, string IndexStatus,
+    string? ParserVersion = null, int? PageCount = null, string? IndexErrorCode = null);
 
 public sealed record DocumentPage(IReadOnlyList<DocumentDto> Items, string? NextCursor);
 

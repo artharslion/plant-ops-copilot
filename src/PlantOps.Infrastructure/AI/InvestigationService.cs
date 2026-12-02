@@ -245,12 +245,17 @@ public sealed partial class InvestigationService(PlantOpsDbContext db, IAlarmSer
             var source = await documents.ExpandAsync(actor, run.AssetId, item.ResourceId, item.VersionId!.Value, item.ChunkId!.Value, cancellationToken);
             return item with
             {
-                Title = source.Title + $" · 版本 {source.VersionNumber} · 行 {source.StartLine}–{source.EndLine}",
+                Title = source.Title + $" · 版本 {source.VersionNumber} · {FormatDocumentLocation(source)}",
                 Facts = [source.Text]
             };
         }
         return item;
     }
+
+    private static string FormatDocumentLocation(DocumentEvidence doc) =>
+        doc.StartPage.HasValue
+            ? (doc.EndPage > doc.StartPage ? $"页 {doc.StartPage}–{doc.EndPage}" : $"页 {doc.StartPage}")
+            : $"行 {doc.StartLine}–{doc.EndLine}";
 
     private async Task<AiRun?> ClaimAsync(CancellationToken cancellationToken)
     {
@@ -610,7 +615,7 @@ public sealed partial class InvestigationService(PlantOpsDbContext db, IAlarmSer
                                 warnings.Add("检索匹配资料的发布时间晚于取证截止，未用于本次调查。");
                                 continue;
                             }
-                            supplied.Add(Add("Document", Excerpt(doc.Title, 100) + $" · 版本 {doc.VersionNumber} · {doc.Section} · 行 {doc.StartLine}–{doc.EndLine}", doc.DocumentId,
+                            supplied.Add(Add("Document", Excerpt(doc.Title, 100) + $" · 版本 {doc.VersionNumber} · {doc.Section} · {FormatDocumentLocation(doc)}", doc.DocumentId,
                                 [doc.Text], doc.Sha256, doc.VersionId, doc.ChunkId));
                         }
                         foreach (var warning in docs.Warnings)

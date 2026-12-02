@@ -88,7 +88,7 @@ public sealed partial class DocumentService(PlantOpsDbContext db, IAssetDirector
         await Load(actor, id);
         var maintenance = (await Roles(actor)).Intersect(new[] { "Admin", "MaintenanceEngineer" }).Any();
         return await db.DocumentVersions.AsNoTracking().Where(x => x.DocumentId == id && (maintenance || x.Status == "Published")).OrderByDescending(x => x.VersionNumber)
-            .Select(x => new DocumentVersionDto(x.Id, x.VersionNumber, x.FileName, x.MediaType, x.Sha256, x.SizeBytes, x.Status, x.UploadedByUserId, x.UploadedAt, x.PublishedAt, x.IndexStatus)).ToListAsync();
+            .Select(x => new DocumentVersionDto(x.Id, x.VersionNumber, x.FileName, x.MediaType, x.Sha256, x.SizeBytes, x.Status, x.UploadedByUserId, x.UploadedAt, x.PublishedAt, x.IndexStatus, x.ParserVersion, x.PageCount, x.IndexErrorCode)).ToListAsync();
     }
 
     private static void Validate(DocumentInput i)
@@ -118,7 +118,7 @@ public sealed partial class DocumentService(PlantOpsDbContext db, IAssetDirector
                 throw new DirectoryException(400, "Invalid PDF header or footer.");
             }
 
-            return "NeedsText";
+            return "Pending";
         }
         if (!(ext == ".md" && file.MediaType is "text/markdown" or "text/plain" || ext == ".txt" && file.MediaType == "text/plain"))
         {
@@ -230,7 +230,10 @@ public sealed partial class DocumentService(PlantOpsDbContext db, IAssetDirector
                 IndexStatus = index
             };
             db.DocumentVersions.Add(v);
-            SaveParsedChunks(v, TextDocumentParser.Parse(file.FileName, file.MediaType, file.Content));
+            if (index != "Pending")
+            {
+                SaveParsedChunks(v, TextDocumentParser.Parse(file.FileName, file.MediaType, file.Content));
+            }
             Audit(actor, d, "Upload", before, new
             {
                 v.Id,

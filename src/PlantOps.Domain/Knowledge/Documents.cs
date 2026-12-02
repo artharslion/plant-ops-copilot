@@ -82,6 +82,31 @@ public sealed class DocumentVersion
     {
         get; set;
     }
+
+    public int? PageCount
+    {
+        get; set;
+    }
+
+    public int IndexAttempts
+    {
+        get; set;
+    }
+
+    public DateTimeOffset? IndexLeaseUntil
+    {
+        get; set;
+    }
+
+    public string? IndexErrorCode
+    {
+        get; set;
+    }
+
+    public DateTimeOffset? IndexedAt
+    {
+        get; set;
+    }
 }
 
 public sealed class DocumentChunk
@@ -120,4 +145,19 @@ public sealed class DocumentChunk
     public string Sha256 { get; set; } = "";
 
     public string ParserVersion { get; set; } = "";
+
+    public int? StartPage
+    {
+        get; set;
+    }
+
+    public int? EndPage
+    {
+        get; set;
+    }
+
+    public string? PrintedPageLabel
+    {
+        get; set;
+    }
 }

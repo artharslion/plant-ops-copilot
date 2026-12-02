@@ -38,6 +38,9 @@ type Version = {
   status: string
   uploadedAt: string
   indexStatus: string
+  parserVersion?: string | null
+  pageCount?: number | null
+  indexErrorCode?: string | null
 }
 const session = useSession(),
   writer = computed(() =>
@@ -459,13 +462,17 @@ onUnmounted(() => {
           </p>
           <p class="path-note">
             {{
-              v.indexStatus === 'NeedsText'
-                ? t('PDF 尚无提取文本；可下载，尚不能用于证据查询。')
-                : v.indexStatus === 'Ready'
-                  ? t('文本片段已就绪；当前发布版本可供授权证据查询。')
-                  : v.indexStatus === 'NotRequested'
-                    ? t('旧资料将在授权查询时生成文本片段。')
-                    : t('资料为空、超出解析上限或暂不可解析，未纳入证据查询。')
+              v.indexStatus === 'Pending' || v.indexStatus === 'Processing'
+                ? t('PDF 文本索引排队或解析中；可下载，完成后可用于证据查询。')
+                : v.indexStatus === 'NeedsText'
+                  ? t('PDF 尚无提取文本；可下载，尚不能用于证据查询。')
+                  : v.indexStatus === 'Ready'
+                    ? v.pageCount != null
+                      ? `${t('文本片段已就绪；当前发布版本可供授权证据查询。')} (${v.pageCount} ${t('页')})`
+                      : t('文本片段已就绪；当前发布版本可供授权证据查询。')
+                    : v.indexStatus === 'NotRequested'
+                      ? t('旧资料将在授权查询时生成文本片段。')
+                      : t('资料为空、超出解析上限或暂不可解析，未纳入证据查询。')
             }}<br />SHA-256 {{ v.sha256 }}
           </p>
           <div class="actions">

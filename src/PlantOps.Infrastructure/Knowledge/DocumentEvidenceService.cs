@@ -117,7 +117,8 @@ public sealed partial class DocumentService
     private static DocumentEvidence Evidence(Guid assetId, Document document, DocumentVersion version, DocumentChunk chunk, int score) =>
         new(document.Id, version.Id, version.VersionNumber, chunk.Id, chunk.Ordinal, document.Title, chunk.Section, chunk.StartLine, chunk.EndLine,
             chunk.Text, chunk.Sha256, chunk.ParserVersion, score,
-            $"/api/v1/assets/{assetId}/document-evidence/{document.Id}/{version.Id}/{chunk.Id}");
+            $"/api/v1/assets/{assetId}/document-evidence/{document.Id}/{version.Id}/{chunk.Id}",
+            chunk.StartPage, chunk.EndPage, chunk.PrintedPageLabel);
 
     public async Task<DocumentSearchResult> SearchAsync(Actor actor, Guid assetId, string query, int limit = 6, CancellationToken cancellationToken = default)
     {
@@ -156,7 +157,7 @@ public sealed partial class DocumentService
         {
             cancellationToken.ThrowIfCancellationRequested();
             var version = candidate.Version;
-            if (version.ParserVersion == null)
+            if (version.ParserVersion == null && version.MediaType != "application/pdf")
             {
                 // A single query never opens more than 1 MiB of legacy source files.
                 if (version.SizeBytes <= TextDocumentParser.MaximumBytes && legacyBytes + version.SizeBytes > 1024 * 1024)
@@ -167,14 +168,18 @@ public sealed partial class DocumentService
                 legacyBytes += version.SizeBytes <= TextDocumentParser.MaximumBytes ? version.SizeBytes : 0;
                 await IndexLegacyAsync(version, cancellationToken);
             }
-            if (version.IndexStatus != "Ready" || version.ParserVersion != TextDocumentParser.Version)
+            if (version.IndexStatus != "Ready" || !DocumentParserRegistry.IsEligible(version.ParserVersion))
             {
-                warnings.Add(version.IndexStatus == "NeedsText" ? "部分已授权资料为未解析 PDF，未纳入文本检索。"
-                    : "部分已授权资料为空、超出解析上限或暂不可解析，未纳入文本检索。");
+                warnings.Add(version.IndexStatus switch
+                {
+                    "Pending" or "Processing" => "部分已授权 PDF 资料正在等待或进行文本解析，暂未纳入文本检索。",
+                    "NeedsText" => "部分已授权 PDF 资料无可用文本层（如扫描件或加密文件），未纳入文本检索。",
+                    _ => "部分已授权资料为空、超出解析上限或暂不可解析，未纳入文本检索。"
+                });
                 continue;
             }
             var chunks = await db.DocumentChunks.AsNoTracking().Where(x => x.VersionId == version.Id && x.DocumentId == candidate.Document.Id
-                && x.ParserVersion == TextDocumentParser.Version).OrderBy(x => x.Ordinal).Take(TextDocumentParser.MaximumChunks).ToListAsync(cancellationToken);
+                && x.ParserVersion == version.ParserVersion).OrderBy(x => x.Ordinal).Take(DocumentParserRegistry.MaximumChunksFor(version.ParserVersion)).ToListAsync(cancellationToken);
             foreach (var chunk in chunks)
             {
                 var score = terms.Count(t => chunk.Text.Contains(t, StringComparison.OrdinalIgnoreCase))
@@ -194,7 +199,7 @@ public sealed partial class DocumentService
         await tx.CommitAsync(cancellationToken);
         return new(matches.OrderByDescending(x => x.Score).ThenBy(x => x.DocumentId).ThenBy(x => x.Ordinal).Take(limit).ToArray(), warnings.Order().ToArray())
         {
-            Policy = new("keyword-title-section-text-v1", TextDocumentParser.Version)
+            Policy = new("keyword-title-section-text-v1", DocumentParserRegistry.EligibleVersionsSummary)
         };
     }
 
@@ -209,11 +214,12 @@ public sealed partial class DocumentService
         var roles = await EvidenceRolesAsync(actor, assetId, asset.PlantId, cancellationToken);
         var document = await EvidenceDocuments(asset.PlantId, assetId, roles).SingleOrDefaultAsync(x => x.Id == documentId && x.CurrentPublishedVersionId == versionId, cancellationToken)
             ?? throw new DirectoryException(404, "Evidence not available.");
+        var eligibleParsers = DocumentParserRegistry.EligibleParserVersions.ToArray();
         var version = await db.DocumentVersions.AsNoTracking().SingleOrDefaultAsync(x => x.Id == versionId && x.DocumentId == documentId
-            && x.Status == "Published" && x.IndexStatus == "Ready" && x.ParserVersion == TextDocumentParser.Version, cancellationToken)
+            && x.Status == "Published" && x.IndexStatus == "Ready" && x.ParserVersion != null && eligibleParsers.Contains(x.ParserVersion), cancellationToken)
             ?? throw new DirectoryException(404, "Evidence not available.");
         var chunk = await db.DocumentChunks.AsNoTracking().SingleOrDefaultAsync(x => x.Id == chunkId && x.DocumentId == documentId
-            && x.VersionId == versionId && x.ParserVersion == TextDocumentParser.Version, cancellationToken)
+            && x.VersionId == versionId && x.ParserVersion == version.ParserVersion, cancellationToken)
             ?? throw new DirectoryException(404, "Evidence not available.");
         var currentRoles = await EvidenceRolesAsync(actor, assetId, asset.PlantId, cancellationToken);
         if (!Allowed(document, currentRoles))
